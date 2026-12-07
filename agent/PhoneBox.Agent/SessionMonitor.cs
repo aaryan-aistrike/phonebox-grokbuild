@@ -130,6 +130,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             if (config?.Get().Cursor.Sessions == true)
             {
                 try { list.AddRange(ReadCursor()); } catch (Exception ex) { log.LogDebug("cursor sessions: {Msg}", ex.Message); }
+                // Cursor's newer agent app (shown as "Grok Build") keeps its chats in ~/.grok/agent-host-daemon instead.
+                try { list.AddRange(ReadGrokBuild()); } catch (Exception ex) { log.LogDebug("grok build sessions: {Msg}", ex.Message); }
             }
             // Pi and Gentle Shell sessions are each off until their switch in Settings › General is enabled. They share
             // one session format and one reader; only the agent folder and the tool id differ, so a machine with both
@@ -1063,6 +1065,86 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         var prefix = root.TrimEnd('/', '\\');
         foreach (var old in _cursorRoles.Keys.Where(p => p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !active.Contains(p)))
             _cursorRoles.TryRemove(old, out _);
+    }
+
+    /// <summary>
+    /// The latest chats of Cursor's agent app ("Grok Build") from ~/.grok/agent-host-daemon/sessions/&lt;id&gt;/.
+    /// Only meta.json (ids, title, times, archive flag, workspace folder) and file times are read; the chat
+    /// database contents are never read. The title is the chat's name in the app (shown above the folder). Recency comes from the app's own updatedAtMs, because the app can
+    /// rewrite many session files at once (e.g. on restart). A chat whose database changed in the last 20 s is busy.
+    /// At most <paramref name="max"/> chats from the last 24 hours are returned, newest first.
+    /// </summary>
+    internal IEnumerable<AgentSession> ReadGrokBuild(string? sessionsRoot = null, int max = 25)
+    {
+        var root = sessionsRoot ?? Path.Combine(Home, ".grok", "agent-host-daemon", "sessions");
+        if (!Directory.Exists(root)) return [];
+        var now = DateTime.UtcNow;
+        var cutoff = now.AddHours(-24);
+        var found = new List<AgentSession>();
+        foreach (var dir in Directory.EnumerateDirectories(root))
+        {
+            try
+            {
+                var meta = new FileInfo(Path.Combine(dir, "meta.json"));
+                if (!meta.Exists) continue;
+                // Database activity: session.sqlite or a non-empty WAL. The -shm file is skipped (the daemon
+                // touches every session's -shm when it starts).
+                var activity = DateTime.MinValue;
+                var db = new FileInfo(Path.Combine(dir, "session.sqlite"));
+                if (db.Exists) activity = db.LastWriteTimeUtc;
+                var wal = new FileInfo(Path.Combine(dir, "session.sqlite-wal"));
+                if (wal.Exists && wal.Length > 0 && wal.LastWriteTimeUtc > activity) activity = wal.LastWriteTimeUtc;
+                var busy = now - activity < TimeSpan.FromSeconds(20);
+                // cheap pre-filter: nothing about this chat changed in the window
+                if (!busy && meta.LastWriteTimeUtc <= cutoff && activity <= cutoff) continue;
+
+                using var doc = JsonDocument.Parse(File.ReadAllText(meta.FullName));
+                var r = doc.RootElement;
+                if (r.TryGetProperty("isArchived", out var arch) && arch.ValueKind == JsonValueKind.True) continue;
+                var id = r.TryGetProperty("sessionId", out var idEl) && idEl.ValueKind == JsonValueKind.String
+                    ? idEl.GetString() ?? "" : "";
+                if (string.IsNullOrWhiteSpace(id)) id = Path.GetFileName(dir);
+
+                var last = meta.LastWriteTimeUtc;
+                if (r.TryGetProperty("updatedAtMs", out var upd) && upd.ValueKind == JsonValueKind.Number
+                    && upd.TryGetInt64(out var updMs))
+                    last = DateTimeOffset.FromUnixTimeMilliseconds(updMs).UtcDateTime;
+                if (busy && activity > last) last = activity;
+                if (last > now.AddMinutes(1)) last = now;
+                if (last <= cutoff) continue;
+
+                long started = new DateTimeOffset(meta.CreationTimeUtc).ToUnixTimeMilliseconds();
+                if (r.TryGetProperty("createdAtMs", out var cr) && cr.ValueKind == JsonValueKind.Number
+                    && cr.TryGetInt64(out var crMs)) started = crMs;
+
+                var project = "Grok Build";
+                if (r.TryGetProperty("workspacePaths", out var ws) && ws.ValueKind == JsonValueKind.Array)
+                    foreach (var p in ws.EnumerateArray())
+                        if (p.ValueKind == JsonValueKind.String && p.GetString() is { Length: > 0 } path)
+                        {
+                            var local = Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.IsFile ? uri.LocalPath : path;
+                            var name = Path.GetFileName(local.Replace('\\', '/').TrimEnd('/'));
+                            if (!string.IsNullOrEmpty(name)) { project = name; break; }
+                        }
+
+                string? title = r.TryGetProperty("title", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                    && tEl.GetString()?.Trim() is { Length: > 0 } tt ? (tt.Length > 80 ? tt[..80] + "…" : tt) : null;
+
+                var shortId = id.Length >= 4 ? id[..4] : id;
+                found.Add(new AgentSession(
+                    Id: "cursor:" + id,
+                    Tool: "cursor",
+                    Name: $"{project.ToLowerInvariant()}-{shortId}",
+                    Project: project,
+                    Status: busy ? "busy" : "idle",
+                    WaitingFor: null,
+                    Since: new DateTimeOffset(last).ToUnixTimeMilliseconds(),
+                    StartedAt: started,
+                    Title: title));
+            }
+            catch { }
+        }
+        return found.OrderByDescending(s => s.Since).Take(Math.Max(0, max)).ToList();
     }
 
     /// <summary>Reuse the last-role parse while the transcript file is unchanged (same write time and length).</summary>

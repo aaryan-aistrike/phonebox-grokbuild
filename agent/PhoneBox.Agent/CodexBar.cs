@@ -261,6 +261,8 @@ internal static class CodexBar
                 var minutes = Num(window, "windowMinutes");
                 var title = Str(labels, label) ?? (label is "primary" or "secondary" or "tertiary"
                     ? minutes switch { 300 => "5-hour session", 10080 => "Weekly", > 0 => string.Create(CultureInfo.InvariantCulture, $"{minutes / 60:0.#}-hour"), _ => label switch { "primary" => "Primary limit", "secondary" => "Secondary limit", _ => "Additional limit" } } : label);
+                // Cursor calls its own-model allowance "Cursor", which reads "Cursor · Cursor" on a ring
+                if (id == "cursor" && string.Equals(title, "Cursor", StringComparison.OrdinalIgnoreCase)) title = "Models";
                 percent = Math.Max(0, percent);
                 var resetDesc = Str(window, "resetDescription")?.Trim();
                 if (string.IsNullOrEmpty(resetDesc)) resetDesc = null;
