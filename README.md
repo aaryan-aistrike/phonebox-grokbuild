@@ -2,6 +2,11 @@
 
 <h1 align="center">PhoneBox</h1>
 
+> **About this copy.** This is a personal copy of [ersinkoc/phonebox](https://github.com/ersinkoc/phonebox) (MIT) with a few additions for
+> Grok Build (Cursor's desktop app): the agent reads Grok Build chats, and
+> [extras/grok-build-desk](extras/grok-build-desk/README.md) holds a three-page desk panel (work, spend, music).
+> Setup: [docs/GROK-BUILD-SETUP.md](docs/GROK-BUILD-SETUP.md). All other credit belongs to the PhoneBox authors.
+
 <p align="center">
   <b>English</b> ·
   <a href="docs/README.tr.md">Türkçe</a> ·
