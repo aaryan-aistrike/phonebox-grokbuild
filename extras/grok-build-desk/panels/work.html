@@ -1,0 +1,117 @@
+<style>
+  :root { --card: rgba(255,255,255,.045); --line: rgba(255,255,255,.09); --txt: #e8eef2; --mut: #8b9aa7;
+          --acc: #2dd4bf; --acc2: #38bdf8; --warn: #fbbf24; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: transparent; color: var(--txt); overflow: hidden;
+               font: 13px -apple-system, system-ui, Roboto, "Segoe UI", sans-serif; }
+  .wrap { height: 100%; display: flex; flex-direction: column; gap: 2vh; padding: 2.5vh 2vw; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  .h { display: flex; align-items: center; gap: .8vw; font-size: 2.5vh; letter-spacing: .09em; text-transform: uppercase; color: var(--mut); }
+  .pill { background: rgba(45,212,191,.15); color: var(--acc); border-radius: 99px; padding: .2vh .9vw; font-weight: 700; letter-spacing: 0; }
+  .pill.zero { background: var(--line); color: var(--mut); }
+  .sess { padding: 1.6vh 1.4vw; display: flex; flex-direction: column; gap: 1.1vh; }
+  .list { display: grid; gap: .9vh; max-height: 34vh; overflow-y: auto; }
+  .row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1vw; }
+  .dot { width: 1.6vh; height: 1.6vh; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 0 rgba(45,212,191,.6); animation: p 1.6s infinite; }
+  .dot.wait { background: var(--warn); box-shadow: 0 0 0 0 rgba(251,191,36,.6); }
+  @keyframes p { 70% { box-shadow: 0 0 0 1.2vh rgba(0,0,0,0); } 100% { box-shadow: 0 0 0 0 rgba(0,0,0,0); } }
+  .t { font-size: 3.1vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p { font-size: 2.4vh; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .age { font-size: 2.5vh; color: var(--mut); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .age.wait { color: var(--warn); font-weight: 600; }
+  .none { font-size: 2.7vh; color: var(--mut); }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 1.4vw; }
+  .k { padding: 1.6vh 1.2vw; min-width: 0; }
+  .k .v { font-size: 6vh; font-weight: 700; margin-top: .4vh; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .k .v.sm { font-size: 3.6vh; margin-top: 1.4vh; }
+  .k .s { font-size: 2.3vh; color: var(--mut); margin-top: .5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chart { flex: 1; min-height: 14vh; padding: 1.6vh 1.2vw .6vh; display: flex; flex-direction: column; }
+  .ch { display: flex; justify-content: space-between; align-items: baseline; }
+  .plot { flex: 1; position: relative; min-height: 0; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+</style>
+<div class="wrap">
+  <div class="card sess">
+    <div class="h">Active agents <span class="pill zero" id="cnt">0</span></div>
+    <div class="list" id="list"><div class="none">Loading…</div></div>
+  </div>
+  <div class="kpis">
+    <div class="card k"><div class="h">Tokens today</div><div class="v" id="tok">–</div><div class="s" id="toks">&nbsp;</div></div>
+    <div class="card k"><div class="h">Cost today</div><div class="v" id="cost">–</div><div class="s">est. at API rates</div></div>
+    <div class="card k"><div class="h">Top model today</div><div class="v sm" id="mod">–</div><div class="s" id="mods">&nbsp;</div></div>
+  </div>
+  <div class="card chart">
+    <div class="ch"><div class="h">Daily tokens · 14 days</div><div class="p" id="upd"></div></div>
+    <div class="plot"><svg id="sv"></svg></div>
+  </div>
+</div>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var usage = null, sessions = [];
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var tk = function (n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n || 0); };
+  var dur = function (ms) { var m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? 'now' : m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; };
+  var DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+  function drawSessions() {
+    var act = sessions.filter(function (s) { return s.status === 'busy' || s.status === 'waiting'; })
+      .sort(function (a, b) { return (a.status === 'waiting' ? 0 : 1) - (b.status === 'waiting' ? 0 : 1) || (b.since || 0) - (a.since || 0); });
+    $('cnt').textContent = act.length; $('cnt').className = 'pill' + (act.length ? '' : ' zero');
+    if (!act.length) {
+      var last = sessions.slice().sort(function (a, b) { return (b.since || 0) - (a.since || 0); })[0];
+      $('list').innerHTML = '<div class="none">No agent is working right now' +
+        (last ? ' · last: ' + esc(last.title || last.project || last.name) + ', ' + dur(Date.now() - last.since) + ' ago' : '') + '</div>';
+      return;
+    }
+    $('list').innerHTML = act.map(function (s) {
+      var w = s.status === 'waiting';
+      return '<div class="row"><div class="dot' + (w ? ' wait' : '') + '"></div><div style="min-width:0"><div class="t">' +
+        esc(s.title || s.project || s.name) + '</div><div class="p">' + esc(s.title ? s.project : (s.tool || '')) + '</div></div>' +
+        '<div class="age' + (w ? ' wait' : '') + '">' + (w ? 'needs you' : 'working ' + dur(Date.now() - (s.turnStartedAt || s.since))) + '</div></div>';
+    }).join('');
+  }
+
+  function drawUsage() {
+    var u = usage; if (!u) return;
+    var t = u.today || {};
+    $('tok').textContent = tk(t.tok);
+    $('toks').textContent = 'in ' + tk(t.in) + ' · out ' + tk(t.out) + ' · cache ' + tk(t.cache);
+    $('cost').textContent = '$' + Number(t.cost || 0).toFixed(2);
+    var m = (t.models || [])[0];
+    $('mod').textContent = m ? m.n : '–';
+    $('mods').textContent = m && t.tok ? Math.round(m.tok / t.tok * 100) + '% of today\'s tokens' : ' ';
+    if (u.updated) { var d = new Date(u.updated); $('upd').textContent = 'updated ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+    chart();
+  }
+
+  function chart() {
+    var sv = $('sv'), days = (usage && usage.days) || [];
+    var W = sv.clientWidth, H = sv.clientHeight; if (!days.length || W < 20 || H < 20) return;
+    var NS = 'http://www.w3.org/2000/svg';
+    var el = function (n, a, txt) { var x = document.createElementNS(NS, n); for (var k in a) x.setAttribute(k, a[k]); if (txt != null) x.textContent = txt; return x; };
+    while (sv.firstChild) sv.removeChild(sv.firstChild);
+    var fs = Math.max(9, Math.min(13, H * 0.085)), padB = fs * 1.6, padT = fs * 1.5;
+    var chh = H - padB - padT, max = Math.max.apply(null, days.map(function (d) { return d.tok; })) || 1;
+    var defs = el('defs', {}), g = el('linearGradient', { id: 'g', x1: 0, y1: 1, x2: 0, y2: 0 });
+    g.appendChild(el('stop', { offset: '0%', 'stop-color': '#0ea5a4' })); g.appendChild(el('stop', { offset: '100%', 'stop-color': '#38bdf8' }));
+    defs.appendChild(g); sv.appendChild(defs);
+    sv.appendChild(el('line', { x1: 0, x2: W, y1: padT + chh, y2: padT + chh, stroke: 'rgba(255,255,255,.15)' }));
+    var slot = W / days.length, bw = Math.min(slot * 0.62, fs * 3);
+    days.forEach(function (d, i) {
+      var cx = slot * (i + 0.5), h = d.tok ? Math.max(2, d.tok / max * chh) : 0, y = padT + chh - h, today = i === days.length - 1;
+      if (h) sv.appendChild(el('rect', { x: cx - bw / 2, y: y, width: bw, height: h, rx: Math.min(4, bw / 4), fill: today ? '#fbbf24' : 'url(#g)' }));
+      if (d.tok) sv.appendChild(el('text', { x: cx, y: y - fs * 0.35, 'text-anchor': 'middle', fill: today ? '#fbbf24' : '#c9d4da', 'font-size': fs * 0.8, 'font-weight': 600 }, tk(d.tok)));
+      var dt = new Date(d.d + 'T00:00:00');
+      sv.appendChild(el('text', { x: cx, y: H - fs * 0.3, 'text-anchor': 'middle', fill: today ? '#fbbf24' : '#8b9aa7', 'font-size': fs * 0.8 }, today ? 'Today' : dt.getDate()));
+    });
+  }
+
+  phonebox.on('work', function (w) { sessions = (w && w.sessions) || []; drawSessions(); });
+  phonebox.on('push', function (items) { var it = items && items['cursor-usage']; if (it && (it.data || it)) { usage = it.data || it; drawUsage(); } });
+  if (phonebox.data) {
+    if (phonebox.data.work) { sessions = phonebox.data.work.sessions || []; drawSessions(); }
+    if (phonebox.data.push && phonebox.data.push['cursor-usage']) { usage = phonebox.data.push['cursor-usage'].data; drawUsage(); }
+  }
+  setInterval(drawSessions, 30000);
+  addEventListener('resize', chart);
+</script>

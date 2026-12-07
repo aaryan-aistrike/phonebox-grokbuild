@@ -1,0 +1,132 @@
+<style>
+  :root { --card: rgba(255,255,255,.045); --line: rgba(255,255,255,.09); --txt: #e8eef2; --mut: #8b9aa7;
+          --acc: #2dd4bf; --acc2: #38bdf8; --hot: #f59e0b; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: transparent; color: var(--txt);
+               font: 13px -apple-system, system-ui, Roboto, "Segoe UI", sans-serif; overflow: hidden; }
+  .wrap { height: 100%; display: grid; grid-template-rows: auto 1fr; gap: 3vh; padding: 3vh 2.5vw; }
+  .kpis { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 2vw; }
+  .k { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 2.4vh 1.6vw; min-width: 0; }
+  .k .l { font-size: 2.6vh; letter-spacing: .09em; text-transform: uppercase; color: var(--mut); white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; }
+  .k .v { font-size: 7.6vh; font-weight: 700; margin-top: .6vh; font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+          white-space: nowrap; }
+  .k .s { font-size: 2.7vh; color: var(--mut); margin-top: .4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 1.1vh; min-height: 4px; border-radius: 99px; background: var(--line); margin-top: 1.4vh; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--acc), var(--acc2));
+           transition: width .6s ease; }
+  .chart { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 2vh 1.6vw 1vh;
+           display: flex; flex-direction: column; min-height: 0; }
+  .ch { display: flex; justify-content: space-between; align-items: baseline; gap: 1vw; }
+  .ch .l { font-size: 2.6vh; letter-spacing: .09em; text-transform: uppercase; color: var(--mut); }
+  .ch .s { font-size: 2.4vh; color: var(--mut); }
+  .plot { flex: 1; min-height: 0; position: relative; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); font-size: 3vh; }
+</style>
+<div class="wrap">
+  <div class="kpis">
+    <div class="k"><div class="l">This cycle · on-demand</div><div class="v" id="cy">–</div>
+      <div class="s" id="cys">&nbsp;</div><div class="bar"><i id="cyb"></i></div></div>
+    <div class="k"><div class="l" id="totl">Total since –</div><div class="v" id="tot">–</div>
+      <div class="s">Cursor-metered usage</div></div>
+    <div class="k"><div class="l">Avg per full month</div><div class="v" id="avg">–</div>
+      <div class="s" id="peak">&nbsp;</div></div>
+  </div>
+  <div class="chart">
+    <div class="ch"><div class="l">Monthly usage <span style="text-transform:none;letter-spacing:0">· API-rate est.</span></div>
+      <div class="s" id="upd"></div></div>
+    <div class="plot"><svg id="sv"></svg><div class="msg" id="msg">Waiting for data…</div></div>
+  </div>
+</div>
+<script>
+  var KEY = 'cursor-spend', last = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var usd = function (v, dp) { return '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: dp || 0, maximumFractionDigits: dp || 0 }); };
+  var short = function (v) { return v >= 10000 ? '$' + (v / 1000).toFixed(0) + 'k' : v >= 1000 ? '$' + (v / 1000).toFixed(1) + 'k' : '$' + Math.round(v); };
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var day = function (iso) { var d = new Date(iso + 'T00:00:00'); return d.getDate() + ' ' + MON[d.getMonth()]; };
+
+  function kpis(p) {
+    var c = p.cycle;
+    if (c) {
+      $('cy').textContent = usd(c.used, 2);
+      var s = new Date(c.start + 'T00:00:00'), e = new Date(c.end + 'T00:00:00'), now = new Date();
+      var frac = Math.min(1, Math.max(0, (now - s) / (e - s)));
+      var left = Math.max(0, Math.ceil((e - now) / 864e5));
+      $('cys').textContent = day(c.start) + ' → ' + day(c.end) + ' · ' + left + (left === 1 ? ' day' : ' days') + ' left';
+      $('cyb').style.width = (frac * 100).toFixed(1) + '%';
+    }
+    var t = p.total;
+    if (t) {
+      $('tot').textContent = usd(t.metered);
+      $('totl').textContent = 'Total since ' + (t.since ? day(t.since) : '–');
+    }
+    var m = p.months || [];
+    var full = m.slice(1, -1); // the first and the current month are partial
+    if (full.length) {
+      var sum = full.reduce(function (a, x) { return a + x.v; }, 0);
+      $('avg').textContent = usd(sum / full.length);
+    }
+    if (m.length) {
+      var pk = m.reduce(function (a, x) { return x.v > a.v ? x : a; });
+      $('peak').textContent = 'Peak ' + MON[+pk.m.slice(5) - 1] + ' · ' + usd(pk.v);
+    }
+    if (p.updated) {
+      var u = new Date(p.updated);
+      $('upd').textContent = 'updated ' + String(u.getHours()).padStart(2, '0') + ':' + String(u.getMinutes()).padStart(2, '0');
+    }
+  }
+
+  function chart(p) {
+    var sv = $('sv'), m = p.months || [];
+    var W = sv.clientWidth, H = sv.clientHeight;
+    if (!m.length || W < 20 || H < 20) return;
+    $('msg').style.display = 'none';
+    var NS = 'http://www.w3.org/2000/svg';
+    var el = function (n, a, txt) { var x = document.createElementNS(NS, n); for (var k in a) x.setAttribute(k, a[k]); if (txt != null) x.textContent = txt; return x; };
+    while (sv.firstChild) sv.removeChild(sv.firstChild);
+    var fs = Math.max(10, Math.min(15, H * 0.075));
+    var padL = fs * 3.2, padB = fs * 1.9, padT = fs * 1.7, padR = 4;
+    var cw = W - padL - padR, chh = H - padB - padT;
+    var max = Math.max.apply(null, m.map(function (x) { return x.v; })) || 1;
+    var step = Math.pow(10, Math.floor(Math.log10(max / 3))); [1, 2, 2.5, 5, 10].some(function (f) { if (max / (step * f) <= 4) { step *= f; return true; } });
+    var top = Math.ceil(max / step) * step;
+    var defs = el('defs', {});
+    var g = el('linearGradient', { id: 'gb', x1: 0, y1: 1, x2: 0, y2: 0 });
+    g.appendChild(el('stop', { offset: '0%', 'stop-color': '#0ea5a4' })); g.appendChild(el('stop', { offset: '100%', 'stop-color': '#38bdf8' }));
+    var gh = el('linearGradient', { id: 'gh', x1: 0, y1: 1, x2: 0, y2: 0 });
+    gh.appendChild(el('stop', { offset: '0%', 'stop-color': '#d97706' })); gh.appendChild(el('stop', { offset: '100%', 'stop-color': '#fbbf24' }));
+    var pat = el('pattern', { id: 'pt', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+    pat.appendChild(el('rect', { width: 6, height: 6, fill: 'rgba(56,189,248,.28)' })); pat.appendChild(el('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: 'rgba(56,189,248,.75)', 'stroke-width': 2.2 }));
+    defs.appendChild(g); defs.appendChild(gh); defs.appendChild(pat); sv.appendChild(defs);
+    for (var v = 0; v <= top + 1e-9; v += step) {
+      var y = padT + chh - (v / top) * chh;
+      sv.appendChild(el('line', { x1: padL, x2: W - padR, y1: y, y2: y, stroke: 'rgba(255,255,255,' + (v ? .07 : .18) + ')', 'stroke-width': 1 }));
+      sv.appendChild(el('text', { x: padL - fs * 0.5, y: y + fs * 0.35, 'text-anchor': 'end', fill: '#8b9aa7', 'font-size': fs * 0.85 }, short(v)));
+    }
+    var slot = cw / m.length, bw = Math.min(slot * 0.62, fs * 4.2);
+    var peak = m.reduce(function (a, x) { return x.v > a.v ? x : a; });
+    m.forEach(function (x, i) {
+      var cx = padL + slot * (i + 0.5), h = Math.max(2, (x.v / top) * chh), y = padT + chh - h;
+      var cur = i === m.length - 1, isPeak = x === peak;
+      sv.appendChild(el('rect', { x: cx - bw / 2, y: y, width: bw, height: h, rx: Math.min(6, bw / 4),
+        fill: cur ? 'url(#pt)' : isPeak ? 'url(#gh)' : 'url(#gb)' }));
+      sv.appendChild(el('text', { x: cx, y: y - fs * 0.45, 'text-anchor': 'middle', fill: isPeak ? '#fbbf24' : '#e8eef2',
+        'font-size': fs * 0.9, 'font-weight': 600 }, short(x.v)));
+      var mo = +x.m.slice(5) - 1;
+      sv.appendChild(el('text', { x: cx, y: H - fs * 0.55, 'text-anchor': 'middle', fill: cur ? '#38bdf8' : '#8b9aa7',
+        'font-size': fs * 0.9 }, MON[mo] + (cur ? ' (so far)' : '')));
+    });
+  }
+
+  function render(items) {
+    var it = items && items[KEY];
+    var p = it && (it.data || it);
+    if (!p || typeof p !== 'object') return;
+    last = p; kpis(p); chart(p);
+  }
+  phonebox.on('push', render);
+  if (phonebox.data && phonebox.data.push) render(phonebox.data.push);
+  addEventListener('resize', function () { if (last) chart(last); });
+</script>

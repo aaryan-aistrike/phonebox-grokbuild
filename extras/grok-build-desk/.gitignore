@@ -1,0 +1,7 @@
+# never commit sign-ins or caches
+ytmusic/browser.json
+ytmusic/lists.json
+ytmusic/status.txt
+*.tmp
+*.err
+__pycache__/
