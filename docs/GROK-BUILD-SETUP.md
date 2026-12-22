@@ -81,7 +81,20 @@ first tap asks to let PhoneBox control Google Chrome.
 - The Spend updater (and with it the Work page's token data) runs while the Spend page is on screen; with page
   rotation that is every few minutes.
 
+## Optional: the Mindscape page
+
+Shows an Obsidian vault as a live anime galaxy, and becomes the page the phone rests on. It also keeps the Spend
+updater running while that page is showing. Install it after the pages above:
+
+```bash
+bash extras/mindscape/phonebox-mindscape.sh
+```
+
+Needs and options are in [extras/mindscape](../extras/mindscape/README.md).
+
 ## Removing it
+
+If you installed the Mindscape page, run `bash extras/mindscape/phonebox-mindscape.sh --undo` first. Then:
 
 `install-agent-macos.sh --undo`; `launchctl unload ~/Library/LaunchAgents/com.phonebox.ytmusic.plist` and delete
 it; delete `~/.phonebox-ytm` and `~/Library/Caches/PhoneBoxCursor`; remove *CodexBarCLI* from the *Cursor Safe

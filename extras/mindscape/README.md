@@ -11,6 +11,9 @@ lights up when an AI agent reads or changes it.
 
 *The screenshots use an invented vault.*
 
+The same galaxy is also an Obsidian plugin, where you can click a planet to open the note:
+[anime-galaxy-obsidian](https://github.com/aaryan-aistrike/anime-galaxy-obsidian).
+
 ## What it does
 
 - **Live activity.** The camera glides to each note an agent opens. One ring means read, three mean edited, and a
