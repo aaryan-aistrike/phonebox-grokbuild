@@ -4,7 +4,8 @@
 
 > **About this copy.** This is a personal copy of [ersinkoc/phonebox](https://github.com/ersinkoc/phonebox) (MIT) with a few additions for
 > Grok Build (Cursor's desktop app): the agent reads Grok Build chats, and
-> [extras/grok-build-desk](extras/grok-build-desk/README.md) holds a three-page desk panel (work, spend, music).
+> [extras/grok-build-desk](extras/grok-build-desk/README.md) holds a three-page desk panel (work, spend, music),
+> and [extras/mindscape](extras/mindscape/README.md) shows an Obsidian vault as a live anime galaxy.
 > Setup: [docs/GROK-BUILD-SETUP.md](docs/GROK-BUILD-SETUP.md). All other credit belongs to the PhoneBox authors.
 
 <p align="center">
