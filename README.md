@@ -2,11 +2,67 @@
 
 <h1 align="center">PhoneBox</h1>
 
-> **About this copy.** This is a personal copy of [ersinkoc/phonebox](https://github.com/ersinkoc/phonebox) (MIT) with a few additions for
-> Grok Build (Cursor's desktop app): the agent reads Grok Build chats, and
-> [extras/grok-build-desk](extras/grok-build-desk/README.md) holds a three-page desk panel (work, spend, music),
-> and [extras/mindscape](extras/mindscape/README.md) shows an Obsidian vault as a live anime galaxy.
-> Setup: [docs/GROK-BUILD-SETUP.md](docs/GROK-BUILD-SETUP.md). All other credit belongs to the PhoneBox authors.
+> **About this copy.** This is a personal copy of [ersinkoc/phonebox](https://github.com/ersinkoc/phonebox) (MIT), with two additions:
+> an [anime galaxy page](#anime-galaxy-page) for your Obsidian notes, and a [desk panel for Grok Build](#grok-build-desk-panel).
+> PhoneBox itself, and all credit for it, belongs to its authors. For PhoneBox news, downloads and issues, go to the original.
+
+## Anime galaxy page
+
+**Your Obsidian vault as an anime-style galaxy on an old phone.** Each note is a sun, a planet or a star, and a note lights up when
+an AI agent reads or changes it.
+
+<p align="center"><img src="extras/mindscape/images/galaxy.jpg" width="900" alt="A whole vault as a galaxy on the phone"></p>
+
+| An agent goes from note to note | Left alone, it tours your notes |
+|---|---|
+| <img src="extras/mindscape/images/agent-activity.jpg" alt="Claude reads two notes, with a comet between them"> | <img src="extras/mindscape/images/wander.jpg" alt="The tour stops at a well-linked note"> |
+
+<p align="center"><sub>Screenshots from an invented vault.</sub></p>
+
+- **Live:** the camera flies to each note an agent opens, and a new note arrives with a starburst.
+- **Wander:** when nothing happens, it visits recent, most touched, best linked and forgotten notes.
+- **40 planets**, drawn by code. One finger turns the galaxy, two fingers zoom or change the page.
+- **Private:** your notes are only read, never changed, and nothing leaves your Mac and your phone.
+
+### Set it up
+
+You need a Mac, an Android phone and an Obsidian vault. It works with the normal PhoneBox release, so you do not have to build
+anything.
+
+1. **PhoneBox.** Install it and connect your phone, as in [Quick start](#quick-start) below.
+2. **Mindscape,** the Obsidian plugin that decides where each note sits. Install it as
+   [its README](https://github.com/yigityildiz0/obsidian-mindscape#install) says, open it once, and wait until the galaxy stops moving.
+3. **Agent Pulse,** the Obsidian plugin that records what your agents do. Follow
+   [its README](https://github.com/yigityildiz0/obsidian-agent-pulse#install): install the plugin, click **Set up** for your vault,
+   install its command, and add the hook for each agent you use.
+4. **The galaxy page.** In Terminal:
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/aaryan-aistrike/phonebox-grokbuild/main/extras/mindscape/phonebox-mindscape.sh
+   bash phonebox-mindscape.sh
+   ```
+
+   If macOS asks to let **PhoneBox Mindscape** use your Documents folder, click **Allow**.
+5. **Try it.** `bash phonebox-mindscape.sh --test` plays 30 seconds of demo activity on the phone.
+
+To remove it, run `bash phonebox-mindscape.sh --undo`. Options, other looks, troubleshooting and how it works are in
+[extras/mindscape](extras/mindscape/README.md).
+
+### The same galaxy inside Obsidian
+
+No phone, or want it on your computer too? [**Anime Galaxy for Obsidian**](https://github.com/aaryan-aistrike/anime-galaxy-obsidian)
+is my plugin that opens the same galaxy in an Obsidian tab. There you can click a planet to open its note. It runs on its own, so you
+can use either one or both.
+
+## Grok Build desk panel
+
+Three pages for people who use Grok Build (Cursor's desktop app): what your agents are doing, what they cost, and the music that is
+playing. This one needs the agent built from this copy. See [the panel](extras/grok-build-desk/README.md) and
+[its setup](docs/GROK-BUILD-SETUP.md).
+
+---
+
+*Everything below is the original PhoneBox README.*
 
 <p align="center">
   <b>English</b> ·

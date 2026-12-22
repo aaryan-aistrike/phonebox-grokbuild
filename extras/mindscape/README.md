@@ -1,4 +1,4 @@
-# Mindscape on PhoneBox
+# Anime galaxy page (Mindscape on PhoneBox)
 
 Your Obsidian vault as an anime-style galaxy on the phone panel. Each note is a sun, a planet or a star, and a note
 lights up when an AI agent reads or changes it.
@@ -11,8 +11,8 @@ lights up when an AI agent reads or changes it.
 
 *The screenshots use an invented vault.*
 
-The same galaxy is also an Obsidian plugin, where you can click a planet to open the note:
-[anime-galaxy-obsidian](https://github.com/aaryan-aistrike/anime-galaxy-obsidian).
+Want it on your computer too? [Anime Galaxy for Obsidian](https://github.com/aaryan-aistrike/anime-galaxy-obsidian) opens the
+same galaxy in an Obsidian tab, where you can click a planet to open its note. The two work separately.
 
 ## What it does
 
@@ -23,24 +23,44 @@ The same galaxy is also an Obsidian plugin, where you can click a planet to open
 - **40 planets.** Twenty worlds in two colourings, picked per note. A ring means the note changed in the last 7 days.
 - **Touch.** One finger turns the galaxy, two fingers zoom, and a sideways swipe with two fingers changes the page.
 
-## You need
+## Set it up
 
-- A Mac with PhoneBox running, and a phone paired with it
-- Obsidian with the [Mindscape](https://github.com/yigityildiz0/obsidian-mindscape) plugin, which decides where each
-  note sits. Without it the notes are scattered at random.
-- The [Agent Pulse](https://github.com/yigityildiz0/obsidian-agent-pulse) plugin, for the live activity
-- Python 3 and Apple's command line tools (`xcode-select --install`)
+You need a Mac, an Android phone and an Obsidian vault. The page works with the normal PhoneBox release.
 
-Obsidian does not have to be open.
+### 1. PhoneBox
 
-## Install
+[Install PhoneBox](../../README.md#quick-start) and connect your phone. Open <http://127.0.0.1:8765> on the Mac to check
+that it runs.
 
-```bash
-bash extras/mindscape/phonebox-mindscape.sh
+### 2. Mindscape: where each note sits
+
+Install the [Mindscape](https://github.com/yigityildiz0/obsidian-mindscape#install) plugin in Obsidian, open it once and
+wait until the galaxy stops moving. It saves the position of every note, and this page uses them. Without it, the notes are
+scattered at random.
+
+### 3. Agent Pulse: what your agents do
+
+Set up [Agent Pulse](https://github.com/yigityildiz0/obsidian-agent-pulse#install) as its README says. In short:
+
+1. Install the plugin.
+2. In Obsidian, open **Settings → Agent Pulse → Connect agents** and click **Set up**.
+3. Install the `agent-pulse` command.
+4. Run `agent-pulse snippet claude` (or `codex`, `cursor` and so on) and add what it prints to the file it names.
+
+Without Agent Pulse the page still shows the galaxy and Wander, but no live activity. In that case, name your vault in the
+next step with `--vault`.
+
+### 4. The page
+
+The installer needs Apple's command line tools. If you do not have them, run `xcode-select --install` first.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/aaryan-aistrike/phonebox-grokbuild/main/extras/mindscape/phonebox-mindscape.sh
+bash phonebox-mindscape.sh
 ```
 
-If macOS asks to let **PhoneBox Mindscape** use your Documents folder, click **Allow**. Run the same command again to
-update.
+If macOS asks to let **PhoneBox Mindscape** use your Documents folder, click **Allow**. After this, Obsidian does not have
+to be open. Run the same two commands again to update.
 
 | Option | What it does |
 |---|---|
@@ -67,6 +87,18 @@ Each of these is a complete installer. Run one to switch, and run `phonebox-mind
 
 These are older, so they do not have the speed improvements of the main version.
 
+## If something is wrong
+
+| What you see | What to do |
+|---|---|
+| "macOS did not let PhoneBox Mindscape read the vault" | **System Settings → Privacy & Security → Files & Folders → PhoneBox Mindscape**, turn on **Documents Folder**, and run the script again |
+| "PhoneBox does not answer" | Start PhoneBox and run the script again |
+| The notes are scattered, with no shape | Open Mindscape in Obsidian, let it settle, and wait a minute |
+| The galaxy shows, but agents do not light anything up | Run the script with `--test`. If that lights up the phone, the agent's hook is missing: see step 3 |
+| A two-finger swipe goes to the wrong page | You changed the order of your pages. Run the script again |
+
+The log is in `~/Library/Logs/phonebox-mindscape.log`.
+
 ## How it works
 
 ```
@@ -81,7 +113,7 @@ Agent Pulse event log ──────┘
 - `src/app.c` is a tiny app that starts the job, so that macOS gives the Documents permission to it alone and not to
   Python as a whole.
 
-After changing something in `src`, run `bash extras/mindscape/build.sh` to rebuild the installer.
+After changing something in `src`, run `bash build.sh` in this folder to rebuild the installer.
 
 **Where things go on the Mac:** `~/.phonebox-mindscape`, `~/Library/LaunchAgents/com.phonebox.mindscape.plist` and
 `~/Library/Logs/phonebox-mindscape.log`. The first of these holds note names, so do not commit it.
