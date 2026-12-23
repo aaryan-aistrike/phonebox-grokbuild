@@ -1,15 +1,19 @@
 # Anime galaxy page (Mindscape on PhoneBox)
 
-Your Obsidian vault as an anime-style galaxy on the phone panel. Each note is a sun, a planet or a star, and a note
+Your Obsidian vault as a living anime-style galaxy on the phone panel. Each note is a sun, a planet or a star, and a note
 lights up when an AI agent reads or changes it.
 
-![The whole vault on the phone](images/galaxy.jpg)
+![The whole vault as a moving galaxy, then a visit to the black hole](images/galaxy.webp)
 
 | An agent goes from note to note | Wander stops at a note |
 |---|---|
-| ![Claude reads two notes](images/agent-activity.jpg) | ![A hub note with its links](images/wander.jpg) |
+| ![Claude reads two notes](images/agent-activity.jpg) | ![A recent note with its neighbours](images/wander.jpg) |
 
-*The screenshots use an invented vault.*
+| The whole vault | The black hole, and a white hole giving planets back |
+|---|---|
+| ![The whole vault](images/galaxy.jpg) | ![The black hole up close](images/black-hole.jpg) |
+
+*The pictures use an invented vault.*
 
 Want it on your computer too? [Anime Galaxy for Obsidian](https://github.com/aaryan-aistrike/anime-galaxy-obsidian) opens the
 same galaxy in an Obsidian tab, where you can click a planet to open its note. The two work separately.
@@ -20,6 +24,10 @@ same galaxy in an Obsidian tab, where you can click a planet to open its note. T
   starburst means a new note. The phone switches to this page by itself when an agent starts working.
 - **Wander.** When nothing happens, it tours the vault: recent notes, the most touched, the best linked, and ones you
   have forgotten. The button in the corner stops and starts it.
+- **Orbits.** Your best-linked note is the great sun in the middle. Up to six smaller suns circle it, and well-linked notes
+  circle them as planets.
+- **A black hole.** It has its own place among the suns. About twice in half a minute it swallows a few planets, and a white
+  hole throws them out again like shooting stars. It is only for fun: your notes are not touched.
 - **40 planets.** Twenty worlds in two colourings, picked per note. A ring means the note changed in the last 7 days.
 - **Touch.** One finger turns the galaxy, two fingers zoom, and a sideways swipe with two fingers changes the page.
 
@@ -69,6 +77,8 @@ to be open. Run the same two commands again to update.
 | `--folders-only` | For agent activity and Wander, show folder names, never note names |
 | `--no-jump` | The phone does not switch to the page by itself |
 | `--no-wander` | No tour |
+| `--no-orbits` | Suns and planets stay where their notes are |
+| `--no-black-holes` | No black hole |
 | `--undo` | Remove everything the script added, and put the old home page back |
 
 The first install also makes Mindscape the page the phone rests on, and turns page rotation off. PhoneBox runs a
@@ -109,6 +119,7 @@ Agent Pulse event log ──────┘
 
 - `src/bridge.py` is the background job. It sends note positions, links and names, never what is inside a note.
 - `src/page.html` is the galaxy, a PhoneBox Custom HTML widget. It has no libraries and makes no network requests.
+  Stars, links, trails and the black hole are drawn with WebGL, the rest on a 2D canvas (and all of it there without WebGL).
 - `src/settings.py` adds or removes the page and its rule, and leaves your other pages alone.
 - `src/app.c` is a tiny app that starts the job, so that macOS gives the Documents permission to it alone and not to
   Python as a whole.

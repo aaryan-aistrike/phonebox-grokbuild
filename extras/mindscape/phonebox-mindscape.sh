@@ -4,6 +4,8 @@
 #   bash phonebox-mindscape.sh --folders-only  captions show the folder, never the note's name
 #   bash phonebox-mindscape.sh --no-jump       the phone does not switch to the page by itself
 #   bash phonebox-mindscape.sh --no-wander     the camera rests on the whole galaxy when nothing happens
+#   bash phonebox-mindscape.sh --no-orbits     suns and planets stay where their notes are
+#   bash phonebox-mindscape.sh --no-black-holes  no black hole
 #   bash phonebox-mindscape.sh --test          30 seconds of demo pulses
 #   bash phonebox-mindscape.sh --undo          remove everything this script added
 # The vault is only read. Data goes only to PhoneBox on this Mac and from there to your phone.
@@ -28,6 +30,8 @@ while [ $# -gt 0 ]; do
     --folders-only) LABELS=folder ;;
     --no-jump) JUMP=install-no-jump ;;
     --no-wander) export MINDSCAPE_WANDER=0 ;;
+    --no-orbits) export MINDSCAPE_ORBITS=0 ;;
+    --no-black-holes) export MINDSCAPE_HOLES=0 ;;
     --vault) shift; VAULT="${1:-}" ;;
     *) die "unknown option $1" ;;
   esac
@@ -607,7 +611,7 @@ def install(jump):
         i = shown.index(PAGE) if PAGE in shown else 0
         near = [shown[i - 1], shown[(i + 1) % len(shown)]] if len(shown) > 1 else ["", ""]   # wraps round
         w = next(w for p in pages if p.get("id") == PAGE for w in p["widgets"] if w.get("id") == "mindscape-graph")
-        w["options"]["html"] = html.replace("/*WANDER*/true/*END*/", "false" if os.environ.get("MINDSCAPE_WANDER") == "0" else "true").replace("/*PAGES*/['', '']/*END*/", json.dumps(near))
+        w["options"]["html"] = html.replace("/*WANDER*/true/*END*/", "false" if os.environ.get("MINDSCAPE_WANDER") == "0" else "true").replace("/*ORBITS*/true/*END*/", "false" if os.environ.get("MINDSCAPE_ORBITS") == "0" else "true").replace("/*HOLES*/true/*END*/", "false" if os.environ.get("MINDSCAPE_HOLES") == "0" else "true").replace("/*PAGES*/['', '']/*END*/", json.dumps(near))
         rules = c.get("rules") or []
         old = next((r for r in rules if r.get("id") == RULE), None)
         rule = {"id": RULE, "name": "Mindscape", "enabled": True, "when": "push", "match": "mindscape-live",
@@ -698,7 +702,7 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
   var N = 0, P = null, G = null, L = null, D = null, S = null, ver = '', R = 1;
   var yaw = 0.6, pitch = 0.62, zoom = 1, touched = -1e9;
   var pulses = [], lastSeq = 0, first = true, lastOf = {}, sprites = {}, edges = [], TILT = 0.62, FIT = 1, MID = 0;
-  var BD = 1, tourAt = 0, WANDER = /*WANDER*/true/*END*/, cam = [0, 0, 0, 3.1, 1, 0, 0], vel = [0, 0, 0, 0, 0, 0, 0], tour = null, at = {}, stop = null, lit = null, goal = -1, mode = '', since = 0, active = 0, stops = 0, been = [], visits = [], moving = false;
+  var BD = 1, tourAt = 0, WANDER = /*WANDER*/true/*END*/, ORBITS = /*ORBITS*/true/*END*/, HOLES = /*HOLES*/true/*END*/, DIM = 0.12, doc = document, cam = [0, 0, 0, 3.1, 1, 0, 0], vel = [0, 0, 0, 0, 0, 0, 0], tour = null, at = {}, stop = null, lit = null, goal = -1, mode = '', since = 0, active = 0, stops = 0, been = [], visits = [], moving = false;
 
   function bytes(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
   function agent(a) { return AGENT[a] || [a.charAt(0).toUpperCase() + a.slice(1), '#7ee0ff']; }
@@ -717,7 +721,7 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
     x.fillStyle = c; star(x, 32, 32, 31, 6.5); x.fillStyle = '#fff'; star(x, 32, 32, 21, 5); return sprites[k] = s;
   }
   // ---- suns, planets and rings. Each kind is painted once and then only copied.
-  var K = null, BODY = null, ORDER = [], NEW = {}, art = {};
+  var K = null, KEYS = [], BODY = null, ORDER = [], NEW = {}, art = {};
   function canvas(z) { var c = document.createElement('canvas'); c.width = c.height = z; return c; }
   function dice(n) { var v = n * 48271 % 2147483647 || 1; return function () { v = v * 48271 % 2147483647; return v / 2147483647; }; }
   function tone(hex, k) { var n = parseInt(hex.slice(1), 16), f = function (v) { return Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k); }; return 'rgb(' + f(n >> 16) + ',' + f(n >> 8 & 255) + ',' + f(n & 255) + ')'; }
@@ -799,9 +803,9 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
   function bodies() {   // the best linked notes are suns, the next ones planets; a note edited in the last day wears a ring
     if (!N) return;
     var by = [], i, suns; for (i = 0; i < N; i++) by.push(i);
-    by.sort(function (a, b) { return D[b] - D[a]; }); BODY = {}; ORDER = []; var worlds = [], used = [], most, w;
-    suns = by.slice(0, 6).filter(function (i) { return D[i] >= 12; });
-    suns.forEach(function (i, n) { BODY[i] = { i: i, sun: 1, r: 6.5 + Math.min(Math.sqrt(D[i]), 16) * 0.5, seed: n }; });
+    var was0 = function (i) { return ORBITS && HOME[i] && HOME[i].sun ? D[i] * (HOME[i].q === undefined ? 1.25 : 1.12) : D[i]; }; by.sort(function (a, b) { return was0(b) - was0(a) || a - b; }); BODY = {}; ORDER = []; var worlds = [], used = [], most, w;
+    suns = by.slice(0, ORBITS ? 7 : 6).filter(function (i) { return D[i] >= 12; });
+    suns.forEach(function (i, n) { BODY[i] = { i: i, sun: 1, r: !ORBITS ? 6.5 + Math.min(Math.sqrt(D[i]), 16) * 0.5 : n ? 5 + Math.min(Math.sqrt(D[i]), 16) * 0.26 : 21, seed: n, giant: ORBITS && !n }; });
     by.slice(suns.length, 90).forEach(function (i) { if (D[i] >= 5) BODY[i] = { i: i, r: 2.3 + Math.min(Math.sqrt(D[i]), 9) * 0.42 }; });
     for (i in NEW) if (+i < N) { i = +i; if (!BODY[i]) BODY[i] = { i: i, r: 2.7 + Math.min(Math.sqrt(D[i]), 6) * 0.3 }; BODY[i].ring = 1; }
     for (i in BODY) {
@@ -810,50 +814,401 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
 
       suns.forEach(function (q) { var a = P[q * 3] - P[b.i * 3], c = P[q * 3 + 1] - P[b.i * 3 + 1], d = P[q * 3 + 2] - P[b.i * 3 + 2], e = a * a + c * c + d * d; if (e < best) { best = e; b.lit = q; } });
     }
+    if (!Q || Q.length !== P.length) { Q = new Float32Array(P); }
+    if (ORBITS) settle(suns);
     prepare(); most = Math.ceil(worlds.length / WORLDS.length); worlds.sort(function (a, b) { return a.h - b.h || a.i - b.i; }).forEach(function (b) {
       w = b.h % WORLDS.length; while ((used[w] || 0) >= most) w = (w + 7) % WORLDS.length;
       used[w] = (used[w] || 0) + 1; b.pic = planet(w, used[w] % 2, PAL[G[b.i] % PAL.length]);
     });
+    shapes();
+  }
+  // ---- the motion: the best linked note is the giant in the middle. The other suns go round it, and planets go round every sun.
+  // Each solar system has room of its own, and its planets share a few round paths in one plane, so paths never cross.
+  // Everything follows from one clock, so a trail is simply where a planet was a moment ago.
+  var Q = null, era = 0, pace = 1, HOME = {}, BACK = {}, view = null, LANES = 4, TIP = 0.16, AROUND = 0.05, GL = null, DARK = null, SEATS = 0;
+  function settle(suns) {             // who goes round whom, and on which path
+    var now = {}, by = {}, spots = [], n = suns.length, m1 = n - 1, seats = m1 + (HOLES && n ? 1 : 0), wide = R * 0.6, i, x, z, reach = [], u0 = Math.max(0.75, Math.min(W, H) / 420);
+    suns.forEach(function (q) { by[q] = []; });
+    var small = seats > 1 ? Math.min(R * 0.25, wide * Math.sin(Math.PI / seats) * 0.88) : seats * R * 0.2, kept = seats === SEATS && suns.every(function (q, k) { var h = HOME[q]; return h && h.sun && (k ? h.q === suns[0] && Math.abs(h.a - wide) < R * 0.05 : h.q === undefined); });
+    var turn = suns.slice(1).map(function (q) { var from = HOME[q] ? Q : P; return [Math.atan2(from[q * 3 + 2], from[q * 3]), q]; }).sort(function (a, b) { return a[0] - b[0]; }), place = {};
+    turn.forEach(function (t, k) { place[t[1]] = turn[0][0] + k * 6.2832 / seats; });
+    if (!HOLES || !n) DARK = null; else if (!DARK || !kept) DARK = { a: wide, p: (m1 ? turn[0][0] : 1) + m1 * 6.2832 / Math.max(1, seats) + era * AROUND, v: AROUND, q: suns[0], born: DARK ? era : -1e9, from: DARK ? [DARK.x, DARK.y, DARK.z] : [0, 0, 0], x: 0, y: 0, z: 0 };       // the black hole has a seat among the suns
+    if (DARK) { DARK.a = wide; DARK.q = suns[0]; } SEATS = seats;
+    suns.forEach(function (q, k) {
+      var h = HOME[q]; if (!h || !h.sun || !kept) h = { sun: 1, born: era > 0 ? era : -1e9, from: [Q[q * 3], Q[q * 3 + 1], Q[q * 3 + 2]] };
+      if (k) { if (!kept) h.p = place[q] + era * AROUND; h.q = suns[0]; h.a = wide; h.v = AROUND; } h.rings = []; now[q] = h; reach.push(k ? small : seats > 0 ? wide - small - R * 0.04 : R * 0.42);
+      x = k ? h.p - era * AROUND : 0; spots.push(k ? [Math.cos(x) * wide, 0, Math.sin(x) * wide] : [0, 0, 0]);
+    });
+    // each planet to the nearest sun that still has room
+    var all = ORDER.filter(function (b) { return !b.sun && n; }), room = Math.ceil(all.length / (n || 1) * 1.12) + 1;
+    all.forEach(function (b) {
+      b.far = suns.map(function (q, m) { x = P[b.i * 3] - spots[m][0]; z = P[b.i * 3 + 2] - spots[m][2]; return [x * x + z * z, q]; }).sort(function (a, c) { return a[0] - c[0]; });
+      var o = HOME[b.i]; if (o && !o.sun && by[o.q]) { by[o.q].push(b); b.home = o; } else b.home = null;
+    });
+    all.filter(function (b) { return !b.home; }).sort(function (a, b) { return a.far[0][0] - b.far[0][0] || a.i - b.i; }).forEach(function (b) {
+      for (var m = 0; m < n && by[b.far[m][1]].length >= room; m++) { /* full */ } by[b.lit = b.far[Math.min(m, n - 1)][1]].push(b);
+    });
+    suns.forEach(function (q, at) {
+      var list = by[q], far = reach[at], low = Math.min(BODY[q].r * (at ? 2 : 1.75) * u0 / FIT, far * 0.72), lanes = [], fresh = list.filter(function (b) { return !b.home; }), used = Math.max(1, Math.min(LANES, Math.ceil(list.length / 3))), sum = 0, m, left = fresh.length;
+      for (m = 0; m < used; m++) { lanes.push({ a: used > 1 ? low + (far - low) * m / (used - 1) : (low + far) / 2, b: [] }); sum += lanes[m].a; }
+      list.forEach(function (b) { if (b.home) { b.home.lane = Math.min(b.home.lane, used - 1); lanes[b.home.lane].b.push(b); } });
+      fresh.forEach(function (b) {                        // the emptiest path for its length
+        for (var best = 0, m = 1; m < used; m++) if ((lanes[m].b.length + 1) / lanes[m].a < (lanes[best].b.length + 1) / lanes[best].a - 1e-9) best = m;
+        b.home = { q: q, lane: best, born: era > 0 ? era : -1e9, from: [Q[b.i * 3], Q[b.i * 3 + 1], Q[b.i * 3 + 2]], p: null }; lanes[best].b.push(b);
+      });
+      now[q].rings = lanes.filter(function (l) { return l.b.length; }).map(function (l) { return l.a; }); if (!at && seats > 0) now[q].rings.push(wide);
+      lanes.forEach(function (l, m) {
+        var v = 6.2832 / (15 * Math.pow(l.a / (R * 0.12), 1.15)), old = l.b.filter(function (b) { return b.home.p !== null; }).map(function (b) { return b.home.p; });      // farther out is slower
+        l.b.forEach(function (b, k) {
+          var h = b.home; b.lit = q; h.a = l.a; now[b.i] = h;
+          if (h.v !== undefined && Math.abs(h.v - v) > 1e-9) h.p += era * (v - h.v); h.v = v; if (h.p !== null) return;
+          if (!old.length || old.even) { old.even = 1; h.p = m * 2.4 + q + k * 6.2832 / l.b.length + era * v; return; }       // evenly round the path
+          var ps = old.map(function (p) { return ((p % 6.2832) + 6.2832) % 6.2832; }).sort(function (a, c) { return a - c; }), gap = 0, best = 0;
+          ps.forEach(function (p, e) { var g = (e + 1 < ps.length ? ps[e + 1] : ps[0] + 6.2832) - p; if (g > gap) { gap = g; best = p + g / 2; } }); h.p = best; old.push(best);
+        });
+      });
+    });
+    HOME = now; ORDER.forEach(function (b) { b.home = HOME[b.i]; });
+    for (var m = 0; m < N; m++) if (HOME[m]) delete BACK[m]; else if (!BACK[m] && (Q[m * 3] !== P[m * 3] || Q[m * 3 + 2] !== P[m * 3 + 2])) BACK[m] = { t: era, from: [Q[m * 3], Q[m * 3 + 1], Q[m * 3 + 2]] };
+  }
+  var spotX = 0, spotY = 0, spotZ = 0, SC = Math.cos(TIP), SS = Math.sin(TIP);
+  function blend(h, t) {              // a note that has just become a sun or a planet drifts to its path
+    var k = (t - h.born) / 5; if (k >= 1) return; k = k < 0 ? 0 : k * k * (3 - 2 * k);
+    spotX = h.from[0] + (spotX - h.from[0]) * k; spotY = h.from[1] + (spotY - h.from[1]) * k; spotZ = h.from[2] + (spotZ - h.from[2]) * k;
+  }
+  function round(h, t) { var p = h.p - t * h.v, c = Math.cos(p) * h.a, s = Math.sin(p) * h.a; spotX += c * SC; spotY += c * SS; spotZ += s; }
+  function where(i, h, t) {           // the place of a sun or planet at time t
+    if (h.q === undefined) { spotX = 0; spotY = Math.sin(t * 0.09) * R * 0.012; spotZ = 0; } else { where(h.q, HOME[h.q], t); round(h, t); }
+    blend(h, t);
+  }
+  function travel(dt) {
+    if (!ORBITS) return;
+    pace += (tempo() - pace) * Math.min(1, dt / (tempo() ? 260 : 70)); era += dt / 1000 * pace;
+    for (var m in BACK) {              // no longer a planet: it glides home and is a star again
+      var o = BACK[m], k = (era - o.t) / 5, j; if (k >= 1 || !(m < N)) { delete BACK[m]; k = 1; if (!(m < N)) continue; }
+      k = k * k * (3 - 2 * k); for (j = 0; j < 3; j++) Q[m * 3 + j] = o.from[j] + (P[m * 3 + j] - o.from[j]) * k;
+    }
+    for (var n = 0; n < ORDER.length; n++) { var b = ORDER[n]; if (!b.home) continue; where(b.i, b.home, era); Q[b.i * 3] = spotX; Q[b.i * 3 + 1] = spotY; Q[b.i * 3 + 2] = spotZ; }
+    if (DARK && HOME[DARK.q]) { where(-1, DARK, era); DARK.x = spotX; DARK.y = spotY; DARK.z = spotZ; }
+  }
+  var flatX = 0, flatY = 0, flatK = 0, ONE = { a: 0, p: 0, v: 0 };
+  function flat(x, y, z) {            // from the galaxy to the screen
+    var v = view; x -= cam[0]; y -= cam[1]; z -= cam[2];
+    var z1 = z * v.cy - x * v.sy, deep = v.eye - (z1 * v.cp + y * v.sp) / R; flatK = deep < 0.08 ? 0 : 3.1 / Math.max(deep, 0.05);
+    flatX = W / 2 + (x * v.cy + z * v.sy) * v.unit * flatK; flatY = v.my - (y * v.cp - z1 * v.sp) * v.unit * flatK;
+  }
+  function trails(u, lens) {          // a soft light behind each planet on its path, and behind each sun the way it came
+    if (!ORBITS || GL) return;
+    g.globalCompositeOperation = 'lighter'; g.lineCap = 'butt'; g.lineJoin = 'round';
+    for (var c = 0; c < ORDER.length; c++) {              // the paths themselves, very faint
+      var w = ORDER[c], o = w.home, e, q; if (!w.sun || !o || !S[w.i * 3 + 2] || S[w.i * 3 + 2] > 9) continue;
+      g.strokeStyle = '#a9b4ff'; g.lineWidth = Math.max(0.6, 0.8 * u); g.globalAlpha = 0.17 * Math.min(1, (era - o.born) / 5) * (1 - 0.35 * lens); g.beginPath();
+      for (e = 0; e < o.rings.length; e++) for (q = 0; q <= 48; q++) {
+        spotX = Q[w.i * 3]; spotY = Q[w.i * 3 + 1]; spotZ = Q[w.i * 3 + 2]; ONE.a = o.rings[e]; ONE.p = q * 0.1309; round(ONE, 0); flat(spotX, spotY, spotZ);
+        if (!flatK) q = 49; else if (q) g.lineTo(flatX, flatY); else g.moveTo(flatX, flatY);
+      }
+      g.stroke();
+    }
+    for (var n = 0; n < ORDER.length && quality < 3; n++) {
+      var b = ORDER[n], h = b.home, k = S[b.i * 3 + 2]; if (!h || b.gulp || !k || k > 12 || era - h.born < 5) continue;
+      var x = S[b.i * 3], y = S[b.i * 3 + 1], r = b.r * u * (k > 1 ? Math.pow(k, 0.8) : k), wide = h.sun ? 0 : h.a * view.unit * k * 2 + 40; if (x < -wide || y < -wide || x > W + wide || y > H + wide) continue;
+      var close = Math.max(0, Math.min(1, (k - 1.3) / 1.6)), parts = 4, each = 3, m, j, t, px = x, py = y, fade = (lit && !lit[b.i] ? 1 - 0.5 * lens : 1) * (k > 6 ? 1 - (k - 6) / 6 : 1), sx = h.sun ? 0 : Q[h.q * 3], sy = h.sun ? 0 : Q[h.q * 3 + 1], sz = h.sun ? 0 : Q[h.q * 3 + 2];
+      g.strokeStyle = h.sun ? '#ffb27a' : PAL[G[b.i] % PAL.length];
+      for (m = 0; m < parts; m++) {
+        g.globalAlpha = (h.sun ? 0.3 : 0.34 + 0.14 * close) * fade * Math.pow(1 - m / parts, 1.4); g.lineWidth = Math.max(0.6, Math.min(r * (h.sun ? 0.8 : 0.3), h.sun ? 14 * u : 5 * u) * (1 - m / parts)); g.beginPath(); g.moveTo(px, py);
+        for (j = 1; j <= each; j++) {
+          t = (m * each + j) / (parts * each);
+          if (h.sun) where(b.i, h, era - 11 * t); else { spotX = sx; spotY = sy; spotZ = sz; round(h, era - 1.4 * t / h.v); }
+          flat(spotX, spotY, spotZ); if (!flatK) break; g.lineTo(px = flatX, py = flatY);
+        }
+        g.stroke(); if (!flatK) break;
+      }
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.lineCap = 'butt'; g.lineJoin = 'miter';
+  }
+  // ---- stars, links, orbits and trails, drawn by the graphics chip. It works out every place itself, so 60 frames a second
+  // stay easy. Where there is no such chip (or it gives up), the same things are drawn on the normal canvas instead.
+  function layer() {
+    var c = doc.createElement('canvas'), e = null, need = 'attribute vec4 A,B,C;attribute float Y;uniform vec4 S,T,V;uniform vec3 M;uniform vec2 U;uniform vec4 N;varying vec4 q;varying vec2 z;'
+      + 'vec3 at(vec3 p){p-=M;float d=p.z*T.y-p.x*T.x,e=V.x-(d*T.w+p.y*T.z)/V.w,k=e<.08?0.:3.1/max(e,.05);vec2 o=vec2(S.x*.5+(p.x*T.y+p.z*T.x)*V.y*k,V.z-(p.y*T.w-d*T.z)*V.y*k)-N.xy;'
+      + 'float l=max(length(o),.01),b=l/max(N.z,.01);if(N.z>0.&&b<7.&&k<N.w*1.12)o*=mix((1.+sqrt(1.+4./(b*b)))*.5,1.,smoothstep(3.,7.,b));return vec3(o+N.xy,k);}'      // light from behind the black hole bends round it
+      + 'void put(vec2 p){gl_Position=vec4(p.x/S.x*2.-1.,1.-p.y/S.y*2.,0.,1.);}void gone(){gl_Position=vec4(3.,3.,3.,1.);}';
+    var rim = 'precision mediump float;varying vec4 q;varying vec2 z;uniform vec4 F;float rim(){vec2 p=gl_FragCoord.xy/F.z,r=clamp(min(p,F.xy-p)/F.w,0.,1.);return r.x*r.y;}', line = 'float d=abs(z.x),a=clamp(z.y+.5-d,0.,1.)*min(1.,z.y*2.)*rim();gl_FragColor=vec4(q.rgb,1.)*(q.a*a);';
+    try { e = c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }); } catch (_) { /* none */ }
+    if (!e || !e.getExtension('EXT_blend_minmax')) return null;
+    function make(v, f) {
+      var p = e.createProgram(), n = {}; [[e.VERTEX_SHADER, need + v], [e.FRAGMENT_SHADER, rim + f]].forEach(function (s) { var x = e.createShader(s[0]); e.shaderSource(x, s[1]); e.compileShader(x); e.attachShader(p, x); });
+      ['A', 'B', 'C', 'Y'].forEach(function (a, i) { e.bindAttribLocation(p, i, a); }); e.linkProgram(p); if (!e.getProgramParameter(p, e.LINK_STATUS)) throw new Error(e.getProgramInfoLog(p) || 'link');
+      ['S', 'T', 'V', 'M', 'U', 'O', 'E', 'I', 'F', 'N', 'J'].forEach(function (u) { n[u] = e.getUniformLocation(p, u); }); return { p: p, u: n };
+    }
+    var star, link, path, dark, data = null, quad = e.createBuffer(), sky0 = null, stars = e.createBuffer(), links = e.createBuffer(), paths = e.createBuffer(), starLit = e.createBuffer(), pathLit = e.createBuffer(), corners = e.createBuffer(), steps = e.createBuffer(),
+      dotA = null, wireA = null, wireOf = [], arcs = [], litA = null, litB = null, room = 0, many = 0, lines = 0, groups = [], glide = 0;
+    try {
+      star = make('uniform float E;void main(){vec3 p=at(A.xyz);float k=p.z;if(k==0.){gone();return;}float m=E+(1.-E)*clamp((k-1.2)/3.,0.,1.),s=A.w*(k>1.?sqrt(k):k)*U.x*1.35*max(m,.55)*1.142857;'
+        + 'q=vec4(0.,0.,0.,min(1.,.45+(k-.75)*.9)*(k>9.?max(0.,1.-(k-9.)/28.):1.)*(Y>.5?1.:1.-.45*U.y)*m);z=vec2((B.x+B.y+.5)/16.,B.z+.5);put(p.xy+vec2(B.y,B.z)*s);}', 'uniform sampler2D I;void main(){gl_FragColor=texture2D(I,z,-.7)*(q.a*rim());}');
+      link = make('void main(){vec3 a=at(A.xyz),b=at(B.xyz);if(a.z==0.||b.z==0.){gone();return;}vec2 d=b.xy-a.xy;d/=max(length(d),.001);float h=.35*S.z;z=vec2(B.w*(h+.6),h);q=vec4(.7686,.6902,1.,U.x);put((A.w>.5?b.xy:a.xy)+vec2(-d.y,d.x)*B.w*(h+.6)/S.z);}', 'void main(){' + line + '}');
+      // A: radius, start, speed, born   B: how far along, side, size, how long   C: colour, what it is (0 orbit, 1 trail, 2 the wake of a sun)   Y: shown
+      path = make('uniform vec4 O;uniform vec2 E;vec3 go(float t){float w=A.y-A.z*O.w+B.w*t,c=cos(w)*A.x;return at(O.xyz+vec3(c*E.x,c*E.y,sin(w)*A.x));}void main(){vec3 p=go(B.x),a=go(B.x-.02),b=go(B.x+.02);if(p.z*a.z*b.z==0.){gone();return;}float k=p.z,f=1.-B.x,r=B.z*U.x*(k>1.?pow(k,.8):k),w,o;'
+        + 'float g=clamp((O.w-A.w)/5.,0.,1.);if(C.w<.5){w=max(.6,.8*U.x);o=.17*g*(1.-.35*U.y)*clamp(3.-k/4.,0.,1.);}else{g=step(1.,g)*clamp((O.w-A.w-5.)/2.,0.,1.);if(C.w<1.5){w=max(.6,min(r*.3,5.*U.x)*f);o=.34+.14*clamp((k-1.3)/1.6,0.,1.);}else{w=min(r*.8,14.*U.x)*f;o=.3;}'
+        + 'o*=g*pow(f,1.4)*(k>6.?max(0.,1.-(k-6.)/6.):1.)*(Y<.25?0.:Y<.75?1.-.5*U.y:1.);}vec2 d=b.xy-a.xy;d/=max(length(d),.001);float h=w*.5*S.z;z=vec2(B.y*(h+.6),h);q=vec4(C.rgb,o);put(p.xy+vec2(-d.y,d.x)*B.y*(h+.6)/S.z);}', 'void main(){' + line + '}');
+      // the black hole: the traced rays say which bit of the disc each point shows, so here the disc can really turn
+      dark = make('uniform vec4 O;void main(){vec2 p=A.xy*O.z*1.5,c=vec2(cos(O.w),sin(O.w));z=A.xy*1.5;q=vec4(0.);put(O.xy+vec2(p.x*c.x-p.y*c.y,p.x*c.y+p.y*c.x));}',
+        '\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#endif\nuniform sampler2D I,J;uniform vec4 E;vec4 disc(vec4 h){if(h.a<.35)return vec4(0.);float d=h.r*8.+2.,o=clamp((d-2.6)/6.8,0.,1.),m=min(1.,o*1.6),u=max(0.,o*1.6-1.)/.6;vec2 c=h.gb*2.-1.;float a=atan(c.y,c.x),'
+        + 's1=sin(d*7.3+sin(d*2.1)*1.6),s2=sin(a*2.+d*3.4+E.x),s3=sin(a*5.-d*4.4+E.y),s4=sin(a*9.+d*9.+E.z),w=.62+.16*s1+.17*smoothstep(-.35,.35,s2+s1*.5)+.16*smoothstep(-.2,.2,s3*s2)-.2*smoothstep(.55,.75,s4*s1),l=min(1.,o*12.)*pow(1.-o,.75)*w*1.7*(1.+.34*c.x)*E.w*smoothstep(.35,.85,h.a);'
+        + 'l=clamp(l,0.,1.);return vec4(vec3(1.,.98-.275*m-.337*u,.894-.494*m+.055*u)*l,l);}void main(){vec2 p=z,s=p*.5+.5;float b=length(p)*10.4,n=1.-smoothstep(2.5,2.68,b);vec4 x=vec4(0.),y=vec4(0.);'
+        + 'if(max(abs(p.x),abs(p.y))<.995){x=disc(texture2D(I,s));x+=x*(1.-x.a);if(x.a<1.&&b>2.72)y=disc(texture2D(J,s))*smoothstep(2.72,2.95,b);}y=mix(y,vec4(.02,.012,.05,1.),n);vec4 r=x+y*(1.-x.a);float g=exp(-abs(b-2.62)*9.);r+=vec4(1.,.93,.8,1.)*g*.9*(1.-x.a*.8);'
+        + 'float f=exp(-length(p*vec2(1.,2.1))*2.6)*.42*E.w*(1.-n)*clamp((1.45-length(p))*4.,0.,1.);r+=vec4(1.,.52,.26,.55)*f*(1.-r.a);gl_FragColor=min(r,1.)*rim();}');
+      e.bindBuffer(e.ARRAY_BUFFER, quad); e.bufferData(e.ARRAY_BUFFER, new Float32Array([-1, -0.74, 0, 0, 1, -0.74, 0, 0, -1, 0.74, 0, 0, 1, 0.74, 0, 0]), e.STATIC_DRAW);
+      // the ten star pictures side by side
+      var t = doc.createElement('canvas'), x; t.width = 2048; t.height = 128; x = t.getContext('2d'); PAL.forEach(function (p, i) { x.drawImage(twinkle(p), i * 128 + 8, 8, 112, 112); });
+      e.bindTexture(e.TEXTURE_2D, sky0 = e.createTexture()); e.pixelStorei(e.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); e.texImage2D(e.TEXTURE_2D, 0, e.RGBA, e.RGBA, e.UNSIGNED_BYTE, t); e.generateMipmap(e.TEXTURE_2D);
+      e.texParameteri(e.TEXTURE_2D, e.TEXTURE_MIN_FILTER, e.LINEAR_MIPMAP_LINEAR); e.texParameteri(e.TEXTURE_2D, e.TEXTURE_WRAP_S, e.CLAMP_TO_EDGE); e.texParameteri(e.TEXTURE_2D, e.TEXTURE_WRAP_T, e.CLAMP_TO_EDGE);
+    } catch (err) { console.log('graphics chip not used: ' + err.message); return null; }
+    e.enableVertexAttribArray(0); e.enable(e.BLEND);
+    c.addEventListener('webglcontextlost', function () { if (GL === me) GL = null; c.style.display = 'none'; });
+    cv.parentNode.insertBefore(c, cv);
+    var CX = [-0.5, 0.5, -0.5, 0.5], CY = [-0.5, -0.5, 0.5, 0.5], FULL = 16383;      // four corners each; one list of corners can name 65,532 of them
+    function fill(b, a) { e.bindBuffer(e.ARRAY_BUFFER, b); e.bufferData(e.ARRAY_BUFFER, a, e.DYNAMIC_DRAW); }
+    function again0(b, a) { e.bindBuffer(e.ARRAY_BUFFER, b); e.bufferSubData(e.ARRAY_BUFFER, 0, a); }
+    var on = [true, false, false, false];
+    function use(b, bytes, n, from, flags) {
+      e.bindBuffer(e.ARRAY_BUFFER, b); for (var i = 0; i < 3; i++) { if (on[i] !== i < n) { on[i] = i < n; e[on[i] ? 'enableVertexAttribArray' : 'disableVertexAttribArray'](i); } if (on[i]) e.vertexAttribPointer(i, 4, e.FLOAT, false, bytes, (from || 0) * bytes + i * 16); }
+      if (on[3] !== !!flags) { on[3] = !!flags; e[on[3] ? 'enableVertexAttribArray' : 'disableVertexAttribArray'](3); } if (flags) { e.bindBuffer(e.ARRAY_BUFFER, flags); e.vertexAttribPointer(3, 1, e.UNSIGNED_BYTE, true, 1, from || 0); }
+    }
+    function fours(b, n, flags) {     // draws n four-cornered things
+      e.bindBuffer(e.ELEMENT_ARRAY_BUFFER, corners); var most = Math.min(n, FULL), i, k;
+      if (room < most) { room = most; var a = new Uint16Array(room * 6); for (i = k = 0; i < room; i++) { a[k++] = i * 4; a[k++] = i * 4 + 1; a[k++] = i * 4 + 2; a[k++] = i * 4 + 2; a[k++] = i * 4 + 1; a[k++] = i * 4 + 3; } e.bufferData(e.ELEMENT_ARRAY_BUFFER, a, e.STATIC_DRAW); }
+      for (i = 0; i < n; i += FULL) { use(b, 32, 2, i * 4, flags); e.drawElements(e.TRIANGLES, Math.min(n - i, FULL) * 6, e.UNSIGNED_SHORT, 0); }
+    }
+    function rgb(h) { var n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+    function dots() {                 // the stars
+      var n = PLAIN && SPR.length ? SPR[SPR.length - 1].to : 0, a = dotA && dotA.length === n * 32 ? dotA : new Float32Array(n * 32), w = 0, f, m, v, i;
+      for (f = 0; f < SPR.length; f++) for (m = SPR[f].from; m < SPR[f].to; m++) for (i = PLAIN[m], v = 0; v < 4; v++) { a[w++] = Q[i * 3]; a[w++] = Q[i * 3 + 1]; a[w++] = Q[i * 3 + 2]; a[w++] = SIZE[i]; a[w++] = SPR[f].c; a[w++] = CX[v]; a[w++] = CY[v]; a[w++] = 0; }
+      if (a === dotA) again0(stars, a); else fill(stars, dotA = a); many = n;
+    }
+    function wires() {
+      var a = wireA && wireA.length === L.length * 16 ? wireA : wireA = new Float32Array(L.length * 16), w = 0, i, v; lines = 0; wireOf = [];
+      for (i = 0; i < L.length; i += 2) { var x = L[i], y = L[i + 1]; if (HOME[x] || HOME[y]) continue; for (v = 0; v < 4; v++) { a[w++] = Q[x * 3]; a[w++] = Q[x * 3 + 1]; a[w++] = Q[x * 3 + 2]; a[w++] = v & 1; a[w++] = Q[y * 3]; a[w++] = Q[y * 3 + 1]; a[w++] = Q[y * 3 + 2]; a[w++] = v < 2 ? -1 : 1; } wireOf.push(i); lines++; }
+      fill(links, a.subarray(0, w));
+    }
+    function drift() {                // only the few stars on their way home, and their links
+      var m, i, j, v, w; for (m = 0; m < many; m++) if (BACK[j = PLAIN[m]]) for (v = 0; v < 4; v++) { w = m * 32 + v * 8; dotA[w] = Q[j * 3]; dotA[w + 1] = Q[j * 3 + 1]; dotA[w + 2] = Q[j * 3 + 2]; }
+      for (m = 0; m < lines; m++) for (i = 0; i < 2; i++) if (BACK[j = L[wireOf[m] + i]]) for (v = 0; v < 4; v++) { w = m * 32 + v * 8 + i * 4; wireA[w] = Q[j * 3]; wireA[w + 1] = Q[j * 3 + 1]; wireA[w + 2] = Q[j * 3 + 2]; }
+      again0(stars, dotA); again0(links, wireA.subarray(0, lines * 32));
+    }
+    function rounds() {               // orbits, trails and wakes, by the sun they belong to
+      var by = {}, n = 0, m = 0, w = 0, k = 0, q, a, x; groups = []; arcs = [];
+      function arc(q, h, r, moves, size, b, col, kind, span, parts) { (by[q] = by[q] || []).push({ h: h, r: r, m: moves, size: size, b: b, c: rgb(col), kind: kind, span: span, parts: parts }); n += parts * 2 + 2; m += parts * 6; }
+      ORDER.forEach(function (b) {
+        var h = b.home; if (!h) return;
+        if (h.sun) { h.rings.forEach(function (r) { arc(b.i, h, r, 0, 0, null, '#a9b4ff', 0, 6.2832, 72); }); if (h.q !== undefined) arc(h.q, h, h.a, 1, b.r, b, '#ffb27a', 2, 0.55, 12); }
+        else arc(h.q, h, h.a, 1, b.r, b, PAL[G[b.i] % PAL.length], 1, 1.4, 14);
+      });
+      a = new Float32Array(n * 12); x = new Uint16Array(m); n = 0;
+      for (q in by) {
+        var first = k; by[q].forEach(function (o) {
+          o.at = n; arcs.push(o);
+          for (var p = 0; p <= o.parts; p++) for (var v = -1; v < 2; v += 2) { a[w++] = o.r; a[w++] = o.m ? o.h.p : 0; a[w++] = o.m ? o.h.v : 0; a[w++] = o.h.born; a[w++] = p / o.parts; a[w++] = v; a[w++] = o.size; a[w++] = o.span; a[w++] = o.c[0]; a[w++] = o.c[1]; a[w++] = o.c[2]; a[w++] = o.kind; if (p < o.parts && v < 0) { x[k++] = n; x[k++] = n + 1; x[k++] = n + 2; x[k++] = n + 2; x[k++] = n + 1; x[k++] = n + 3; } n++; }
+        });
+        groups.push({ q: +q, first: first * 2, count: k - first });
+      }
+      litB = new Uint8Array(n); fill(paths, a); e.bindBuffer(e.ELEMENT_ARRAY_BUFFER, steps); e.bufferData(e.ELEMENT_ARRAY_BUFFER, x, e.DYNAMIC_DRAW);
+    }
+    function flags() {                // what is lit, dimmed or being eaten: this changes often, so it is all that is sent again
+      if (!litB) return; if (!litA || litA.length !== many * 4) litA = new Uint8Array(many * 4); var m, o, v;
+      for (m = 0; m < many; m++) { v = LIT && !LIT[PLAIN[m]] ? 0 : 255; o = m * 4; litA[o] = litA[o + 1] = litA[o + 2] = litA[o + 3] = v; }
+      for (m = 0; m < arcs.length; m++) { o = arcs[m]; v = !o.b ? 255 : o.kind === 1 && o.b.gulp ? 0 : lit && !lit[o.b.i] ? 128 : 255; litB.fill(v, o.at, o.at + o.parts * 2 + 2); }
+      fill(starLit, litA); fill(pathLit, litB);
+    }
+    var dk = null;
+    function set(s, u, lens) {
+      e.useProgram(s.p); e.uniform4f(s.u.S, W, H, dpr, 0); e.uniform4f(s.u.F, W, H, dpr, Math.min(W, H) * 0.03); e.uniform4f(s.u.T, view.sy, view.cy, view.sp, view.cp); e.uniform4f(s.u.V, view.eye, view.unit, view.my, R); e.uniform3f(s.u.M, cam[0], cam[1], cam[2]); e.uniform2f(s.u.U, u, lens); e.uniform4f(s.u.N, dk ? dk.sx : 0, dk ? dk.sy : 0, dk ? dk.r * 0.29 : 0, dk ? dk.k : 0);
+    }
+    var me = {
+      shape: function () { if (!Q) return; dots(); wires(); rounds(); flags(); }, marks: function () { if (Q) flags(); },
+      hole: function (z, one, two) { data = [one, two].map(function (a) { var t = e.createTexture(); e.bindTexture(e.TEXTURE_2D, t); e.pixelStorei(e.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); e.texImage2D(e.TEXTURE_2D, 0, e.RGBA, z, z, 0, e.RGBA, e.UNSIGNED_BYTE, a); [[e.TEXTURE_MIN_FILTER, e.LINEAR], [e.TEXTURE_MAG_FILTER, e.LINEAR], [e.TEXTURE_WRAP_S, e.CLAMP_TO_EDGE], [e.TEXTURE_WRAP_T, e.CLAMP_TO_EDGE]].forEach(function (p) { e.texParameteri(e.TEXTURE_2D, p[0], p[1]); }); return t; }); e.bindTexture(e.TEXTURE_2D, sky0); },
+      draw: function (u, lens) {
+        dk = DARK && data && DARK.k && DARK.r > 1 ? DARK : null;
+        var k = 0, i; if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; } for (i in BACK) k++; if (k !== glide) { dots(); wires(); } else if (k) drift(); glide = k;
+        e.viewport(0, 0, c.width, c.height); e.clearColor(0, 0, 0, 0); e.clear(e.COLOR_BUFFER_BIT);
+        if (lines) { set(link, DIM * (1 - 0.25 * lens), lens); e.blendEquation(0x8008); e.blendFunc(e.ONE, e.ONE); fours(links, lines); }        // crossing links do not add up
+        e.blendEquation(e.FUNC_ADD); e.blendFunc(e.ONE, e.ONE);
+        if (many) { set(star, u, lens); e.uniform1f(star.u.E, N > 2000 ? Math.pow(2000 / N, 0.62) : 1); fours(stars, many, starLit); }
+        if (groups.length) { set(path, u, lens); e.uniform2f(path.u.E, SC, SS); use(paths, 48, 3, 0, pathLit); e.bindBuffer(e.ELEMENT_ARRAY_BUFFER, steps); for (i = 0; i < groups.length; i++) { var q = groups[i].q; e.uniform4f(path.u.O, Q[q * 3], Q[q * 3 + 1], Q[q * 3 + 2], era); e.drawElements(e.TRIANGLES, groups[i].count, e.UNSIGNED_SHORT, groups[i].first); } }
+        if (dk) {
+          e.useProgram(dark.p); e.uniform4f(dark.u.S, W, H, dpr, 0); e.uniform4f(dark.u.F, W, H, dpr, Math.min(W, H) * 0.03); e.uniform4f(dark.u.O, dk.sx, dk.sy, dk.r, -0.24); e.uniform4f(dark.u.E, era * 1.5 % 6.283185, era * 3.1 % 6.283185, era * 5.7 % 6.283185, 1 + dk.heat); e.uniform1i(dark.u.I, 0); e.uniform1i(dark.u.J, 1);      // a small angle each: some phones count coarsely
+          e.activeTexture(e.TEXTURE1); e.bindTexture(e.TEXTURE_2D, data[1]); e.activeTexture(e.TEXTURE0); e.bindTexture(e.TEXTURE_2D, data[0]); use(quad, 16, 1); e.blendFunc(e.ONE, e.ONE_MINUS_SRC_ALPHA); e.drawArrays(e.TRIANGLE_STRIP, 0, 4); e.bindTexture(e.TEXTURE_2D, sky0);
+        }
+      },
+      end: function () { var x = e.getExtension('WEBGL_lose_context'); GL = null; if (x) x.loseContext(); if (c.parentNode) c.parentNode.removeChild(c); }
+    };
+    return me;
+  }
+  // ---- the black hole. It has a place of its own among the suns. Now and then it swallows a few planets that pass by,
+  // and somewhere else its opposite, a white hole, throws them out again like shooting stars. Never while an agent is at work.
+  var slowly = 1, hole = null, nextHole = 8, lastHole = -9, clock = 0, HOLE = null, WHITE = null, trace = null;
+  // Its picture is worked out, not painted: for every point a ray of light is followed as gravity bends it, and what is kept is
+  // which bit of the glowing disc that ray meets (first and second). That is why the far side of the disc shows above and
+  // below the shadow. Done bit by bit while the galaxy already runs.
+  function forge() {
+    if (HOLE) return true; if (!trace) { var z0 = 320; trace = { z: z0, y: Math.round(z0 * 0.21), v: 0, a: new Uint8Array(z0 * z0 * 4), b: new Uint8Array(z0 * z0 * 4) }; for (var f0 = 0; f0 < z0 * z0; f0++) trace.a[f0 * 4] = trace.b[f0 * 4] = 242; }
+    var t = trace, z = t.z, end = performance.now() + (step > 20 ? 6 : 2.5), CE = Math.cos(0.15), SE = Math.sin(0.15);
+    while (t.y < z * 0.79 && performance.now() < end) {
+      for (var i = 0; i < z / 2; i++) {                       // the left half; the right one is the same path mirrored
+        var a = (i + 0.5 - z / 2) / (z / 2) * 10.4, b = -(t.y + 0.5 - z / 2) / (z / 2) * 10.4, px = a, py = b * CE + 40 * SE, pz = -40 * CE + b * SE, vx = 0, vy = -SE, vz = CE, hits = 0, out = 0;
+        var hx = py * vz - pz * vy, hy = pz * vx - px * vz, hz = px * vy - py * vx, h2 = hx * hx + hy * hy + hz * hz, skip = 40 - Math.sqrt(Math.max(0, 225 - a * a - b * b)), n, r; px += vx * skip; py += vy * skip; pz += vz * skip;
+        for (n = 0; n < 420 && hits < 2; n++) {
+          r = Math.sqrt(px * px + py * py + pz * pz); if (r < 1 || (r > 15.2 && px * vx + py * vy + pz * vz > 0)) break;
+          var s = Math.min(1.5, Math.max(0.045, (r - 0.9) * 0.13)), f = -1.5 * h2 / (r * r * r * r * r) * s, oy = py, ox = px, oz = pz; vx += px * f; vy += py * f; vz += pz * f; px += vx * s; py += vy * s; pz += vz * s;
+          if (oy * py < 0) {                                  // through the plane of the disc
+            var k = oy / (oy - py), dx = ox + (px - ox) * k, dz = oz + (pz - oz) * k, d = Math.sqrt(dx * dx + dz * dz), ok = d >= 2.6 && d <= 9.4; if (!ok && (hits || out)) continue; if (ok && out && !hits) out = 0;
+            var to = hits ? t.b : t.a, q = Math.round((Math.min(9.6, Math.max(2.3, d)) - 2) / 8 * 255), l = (t.y * z + i) * 4, m = (t.y * z + z - 1 - i) * 4, c = dx / d * 127.5, g0 = Math.round(dz / d * 127.5 + 127.5);
+            to[l] = to[m] = q; to[l + 1] = Math.round(127.5 + c); to[m + 1] = Math.round(127.5 - c); to[l + 2] = to[m + 2] = g0; to[l + 3] = to[m + 3] = ok ? 255 : 1; if (ok) hits++; else out = 1;
+          }
+        }
+      }
+      t.y++;
+    }
+    while (t.y >= z * 0.79 && t.v < z * 4 && performance.now() < end) { if (t.v % z && t.v % z < z - 1) verge(Math.floor(t.v / z) % 2 ? t.b : t.a, z, t.v % z, t.v < z * 2 ? 1 : 2); t.v++; }
+    if (t.v >= z * 4) { if (GL) GL.hole(z, t.a, t.b); HOLE = t; trace = null; white(); }
+    return !!HOLE;
+  }
+  // points that meet no disc take over their neighbour, just off the disc, or the picture gets a dotted line where the two are mixed
+  function verge(d, z, y, pass) {
+    for (var x = 1; x < z - 1; x++) for (var i = (y * z + x) * 4, n = 0; n < 4 && !d[i + 3]; n++) { var j = i + (n < 2 ? n * 8 - 4 : (n * 2 - 5) * z * 4), a = d[j + 3]; if (!a || (a > pass && a < 255)) continue; d[i] = d[j] < 128 ? 10 : 242; d[i + 1] = d[j + 1]; d[i + 2] = d[j + 2]; d[i + 3] = pass + 1; }
+  }
+  function still0() {                 // the same picture for the normal canvas, where the disc cannot turn
+    if (HOLE.pic) return HOLE.pic; var z = HOLE.z, c = doc.createElement('canvas'), x, p, i, j; c.width = c.height = z; x = c.getContext('2d'); p = x.createImageData(z, z);
+    for (i = 0; i < z * z; i++) {
+      var R0 = 0, G0 = 0, B0 = 0, A0 = 0, X = (i % z + 0.5) / z * 2 - 1, Y = (Math.floor(i / z) + 0.5) / z * 2 - 1, dark = Math.sqrt(X * X + Y * Y) * 10.4 < 2.6;
+      for (j = 0; j < 2; j++) {
+        if (j && dark) { R0 += 5 * (1 - A0); G0 += 3 * (1 - A0); B0 += 13 * (1 - A0); A0 = 1; break; } var h = j ? HOLE.b : HOLE.a, k = i * 4; if (h[k + 3] < 255) continue;
+        var d = h[k] / 255 * 8 + 2, o = Math.min(1, Math.max(0, (d - 2.6) / 6.8)), m = Math.min(1, o * 1.6), u = Math.max(0, o * 1.6 - 1) / 0.6, l = Math.min(1, Math.min(1, o * 12) * Math.pow(1 - o, 0.75) * (0.8 + 0.15 * Math.sin(d * 6.1 + Math.sin(d * 2.7) * 2) + 0.07 * Math.sin(d * 17)) * 1.65 * (1 + 0.34 * (h[k + 1] / 127.5 - 1))) * (1 - A0); R0 += l * 255; G0 += l * (250 - 70 * m - 86 * u); B0 += l * (228 - 126 * m + 14 * u); A0 += l;
+      }
+      if (A0 > 0) { p.data[i * 4] = R0 / A0; p.data[i * 4 + 1] = G0 / A0; p.data[i * 4 + 2] = B0 / A0; p.data[i * 4 + 3] = A0 * 255; }
+    }
+    x.putImageData(p, 0, 0); [[5, 0.16], [2.6, 0.4], [1.2, 0.95]].forEach(function (w) { x.strokeStyle = 'rgba(255,236,200,' + w[1] + ')'; x.lineWidth = w[0]; x.beginPath(); x.arc(z / 2, z / 2, 2.62 / 10.4 * z / 2, 0, 6.2832); x.stroke(); }); return HOLE.pic = c;
+  }
+  function white() {                  // the arms of the white hole, seen from above; they are tilted and turned when drawn
+    if (WHITE) return WHITE; var z = 200, c = canvas(z), x = c.getContext('2d'), m = z / 2, i, j, t, q; x.translate(m, m); x.globalCompositeOperation = 'lighter';
+    for (i = 0; i < 5; i++) for (j = 0; j < 3; j++) {         // each arm: a broad violet one, a blue one in it, and a white edge
+      var w = [0.2, 0.12, 0.035][j], lead = [0, 0.05, 0.13][j], up = [], down = []; for (t = 0; t <= 1.001; t += 0.04) { var a = i * 1.25664 + t * 2.75, r = m * (0.1 + 0.86 * t), k = w * Math.sin(Math.min(1, t * 1.02 + 0.12) * 3.1416) * (1 - 0.3 * t); up.push([Math.cos(a + lead + k) * r, Math.sin(a + lead + k) * r]); down.unshift([Math.cos(a + lead - k) * r, Math.sin(a + lead - k) * r]); }
+      q = x.createRadialGradient(0, 0, 0, 0, 0, m); q.addColorStop(0, ['rgba(180,150,255,.75)', 'rgba(130,225,255,.85)', '#fff'][j]); q.addColorStop(0.55, ['rgba(160,120,255,.5)', 'rgba(120,205,255,.6)', 'rgba(255,255,255,.95)'][j]); q.addColorStop(1, ['rgba(200,120,255,0)', 'rgba(130,190,255,0)', 'rgba(210,240,255,0)'][j]);
+      x.fillStyle = q; x.beginPath(); up.concat(down).forEach(function (p, n) { x[n ? 'lineTo' : 'moveTo'](p[0], p[1]); }); x.closePath(); x.fill();
+    }
+    return WHITE = c;
+  }
+  function unflat(x, y, k) {          // from the screen back into the galaxy, as deep as k
+    var v = view, a = (x - W / 2) / (v.unit * k), b = (v.my - y) / (v.unit * k), d = (v.eye - 3.1 / k) * R, z1 = d * v.cp - b * v.sp;
+    return [a * v.cy - z1 * v.sy + cam[0], b * v.cp + d * v.sp + cam[1], a * v.sy + z1 * v.cy + cam[2]];
+  }
+  function prey(u) {                  // the planets nearest to it in the picture, and a free place far away to give them back
+    var h = DARK, out = null, i, l = ORDER.filter(function (b) { var j = b.i * 3, k = S[j + 2]; return !b.sun && b.home && k > 0.4 && k < 9 && b.i !== goal && era - b.home.born > 6 && S[j] > 0 && S[j] < W && S[j + 1] > 0 && S[j + 1] < H * 0.95; })
+      .map(function (b) { var a = S[b.i * 3] - h.sx, c = S[b.i * 3 + 1] - h.sy; return [Math.sqrt(a * a + c * c), b]; }).filter(function (e) { return e[0] < W * 0.5 && e[0] > h.r * 0.7; }).sort(function (a, b) { return a[0] - b[0]; }).slice(0, 3);
+    if (!l.length) return null;
+    for (i = 0; i < 60; i++) {
+      var x = W * (0.14 + Math.random() * 0.72), y = H * (0.18 + Math.random() * 0.46), d = Math.abs(x - h.sx) + Math.abs(y - h.sy) * 0.8, room = 1e9;
+      ORDER.forEach(function (b) { if (b.sun && S[b.i * 3 + 2]) { var a = S[b.i * 3] - x, c = S[b.i * 3 + 1] - y; room = Math.min(room, Math.sqrt(a * a + c * c) - (b.at || 0)); } }); d += Math.min(room, 80 * u) * 2; if (!out || d > out[2]) out = [x, y, d];
+    }
+    var to = unflat(out[0], out[1], Math.min(4, Math.max(0.7, h.k))); if (leg() === 'hole') to = [to[0] - h.x, to[1] - h.y, to[2] - h.z, 1];      // the camera flies along with the black hole: so does its way out
+    return { t: 0, to: to, side: h.sx > W / 2 ? 1 : -1, eat: l.map(function (e) { return e[1]; }) };
+  }
+  function swallow(dt, u, lens) {     // where it is on the screen, and the planets that are being eaten or given back
+    var h = DARK, w = leg(); clock += dt / 1000 * (mode === 'agent' ? 1 : pace); if (!ORBITS || !h || !forge()) { if (hole) spare(); return; }
+    flat(h.x, h.y, h.z); h.sx = flatX; h.sy = flatY; h.k = flatK > 14 ? 0 : flatK; h.r = 46 * u * (h.k > 1 ? Math.pow(h.k, 0.8) : h.k); h.heat = h.heat || 0; var hot = 0;
+    if (!hole) {
+      h.heat += (0 - h.heat) * Math.min(1, dt / 500);
+      if (!h.k || h.sx < W * 0.08 || h.sx > W * 0.92 || h.sy < H * 0.08 || h.sy > H * 0.9 || clock < (w === 'hole' || w === 'whole' ? lastHole + 7 : nextHole) || mode === 'agent' || mode === 'look' || pulses.length || lens > 0.1 || w === 'fly' || Math.abs(vel[0]) + Math.abs(vel[1]) + Math.abs(vel[2]) > R * 0.05 || Math.abs(vel[3]) > 0.06) return;     // only once the camera rests
+      hole = prey(u); if (!hole) { nextHole = clock + 1; return; } lastHole = clock; nextHole = clock + 13.5 + Math.random() * 3; hole.eat.forEach(function (b, i) { b.gulp = { d: i }; b.mag = 1; }); return;
+    }
+    var T = hole.t += dt / 1000 * (mode === 'agent' ? 3 : pace), changed = false, e = hole, c = e.to[3] || 0; flat(e.to[0] + c * h.x, e.to[1] + c * h.y, e.to[2] + c * h.z); e.x = flatX; e.y = flatY; e.s = flatK;
+    e.eat = e.eat.filter(function (b) {
+      var o = b.gulp, j = b.i * 3, x = S[j], y = S[j + 1], a = (T - 0.2 - o.d * 0.5) / 2.1, z = (T - 3.7 - o.d * 0.36) / 1.3; if (a <= 0) return true; if (!o.on) { o.on = changed = true; }
+      if (a < 1) {                    // round and in, faster and faster, drawn long; the last bit along its glowing disc
+        var dx = x - h.sx, dy = y - h.sy, p = Math.atan2(dy, dx) - e.side * 6.6 * Math.pow(a, 2.3), r = Math.sqrt(dx * dx + dy * dy) * (1 - Math.pow(a, 1.7)), sq = 1 - 0.72 * Math.pow(a, 1.6), X = Math.cos(p) * r, Y = Math.sin(p) * r * sq; S[j] = h.sx + X * 0.971 + Y * 0.238; S[j + 1] = h.sy - X * 0.238 * a + Y * 0.971;
+        b.mag = 1 - 0.88 * Math.pow(a, 2.6); b.long = 1 + 1.9 * a * a; b.pull = Math.atan2(S[j + 1] - h.sy, S[j] - h.sx) + 1.57 * a; if (a > 0.72) hot = Math.max(hot, 1 - Math.abs(a - 0.95) * 4); return true;
+      }
+      if (z < 0) { b.mag = 0; S[j + 2] = 0; return true; }
+      if (z < 1) { o.q = z; var q = 1 - Math.pow(1 - z, 2.3), m = Math.sin(z * 3.14) * 0.16 * e.side; S[j] = e.x + (x - e.x) * q - (y - e.y) * m; S[j + 1] = e.y + (y - e.y) * q + (x - e.x) * m; b.mag = 0.2 + 0.8 * q; b.long = 1 + (1 - q) * 0.9; b.pull = Math.atan2(y - e.y, x - e.x); return true; }
+      free0(b); changed = true; return false;
+    });
+    h.heat += (Math.max(0, hot) * 0.75 - h.heat) * Math.min(1, dt / 140); if (changed && GL) GL.marks(); if (T > 6.3 && !e.eat.length) hole = null;
+  }
+  function free0(b) { delete b.gulp; delete b.mag; delete b.long; }
+  function spare() { if (hole) hole.eat.forEach(free0); hole = null; if (GL) GL.marks(); }
+  function streak(x0, y0, x1, y1, w, c, al) { var k = g.createLinearGradient(x1, y1, x0, y0); k.addColorStop(0, '#fff'); k.addColorStop(0.18, c); k.addColorStop(1, rgba(c, 0)); g.globalAlpha = al; g.strokeStyle = k; g.lineCap = 'round'; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.fillStyle = '#fff'; star(g, x1, y1, w * 4, w); }
+  function puff(t, a, b) { t = (t - a) / (b - a); return t < 0 ? 0 : t > 1 ? 1 : t; }
+  function abyss() {                  // under the planets, where there is no graphics chip to draw it
+    var h = DARK; if (GL || !h || !h.k || !HOLE || h.sx < -h.r || h.sx > W + h.r || h.sy < -h.r || h.sy > H + h.r) return;
+    g.save(); g.translate(h.sx, h.sy); g.rotate(-0.24); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.4 + 0.3 * h.heat; g.drawImage(sprite('#ff9a4d', 1), -h.r * 1.5, -h.r * 0.62, h.r * 3, h.r * 1.24); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.drawImage(still0(), -h.r, -h.r, h.r * 2, h.r * 2); g.restore();
+  }
+  function holes(u) {                 // over them: the white hole and what it throws out
+    var h = hole; if (!h || h.x === undefined || !h.s) return; var T = h.t, s = (h.s > 1 ? Math.pow(h.s, 0.8) : h.s) * u, a = puff(T, 2.9, 3.7), q = puff(T, 5.5, 6.2), r;
+    g.globalCompositeOperation = 'lighter';
+    if (a > 0 && q < 1) {
+      r = Math.max(0.5, Math.min(46 * s, Math.min(W, H) * 0.27) * (1 + 2.2 * Math.pow(a - 1, 3) + 1.2 * Math.pow(a - 1, 2)) * (1 - q * q)); g.save(); g.translate(h.x, h.y); g.rotate(-0.18 * h.side);
+      g.globalAlpha = 0.6; g.drawImage(sprite('#8fc8ff', 1), -r * 1.7, -r, r * 3.4, r * 2); g.save(); g.scale(1, 0.5); g.rotate(T * 2.6 * h.side); if (h.side < 0) g.scale(1, -1); g.globalAlpha = 0.95; g.drawImage(white(), -r, -r, r * 2, r * 2); g.rotate(0.6); g.globalAlpha = 0.5; g.drawImage(white(), -r * 0.62, -r * 0.62, r * 1.24, r * 1.24); g.restore();
+      var c = r * (0.19 + 0.015 * Math.sin(T * 23)), k = g.createRadialGradient(0, 0, 0, 0, 0, c * 1.5); k.addColorStop(0, '#fff'); k.addColorStop(0.5, '#fff'); k.addColorStop(0.68, 'rgba(190,236,255,.75)'); k.addColorStop(1, 'rgba(140,200,255,0)'); g.globalAlpha = 1; g.fillStyle = k; g.beginPath(); g.arc(0, 0, c * 1.5, 0, 6.2832); g.fill(); g.fillStyle = '#fff'; g.globalAlpha = 0.9; star(g, 0, 0, r * 0.95, r * 0.028); g.restore();
+    }
+    [2.95, 6.1].forEach(function (f) { var t = (T - f) / 0.45; if (t > 0 && t < 1) { g.globalAlpha = 1 - t; g.fillStyle = '#d6f1ff'; star(g, h.x, h.y, (14 + 54 * Math.sin(t * 1.57)) * s, 3 * s * (1 - t)); } });     // a flash when it opens and when it shuts
+    h.eat.forEach(function (b) { var o = b.gulp, j = b.i * 3; if (!o || !(o.q > 0) || o.q >= 1) return; var x = S[j], y = S[j + 1], l = 1 - o.q, c = PAL[G[b.i] % PAL.length]; streak(x + (h.x - x) * Math.min(1, 0.55 * l + 0.2), y + (h.y - y) * Math.min(1, 0.55 * l + 0.2), x, y, 3.4 * u * (0.4 + l), c === '#ffffff' ? '#aee4ff' : c, Math.min(1, l * 2.4)); });
+    g.globalAlpha = 1; g.lineCap = 'butt';
+  }
+  function shapes() { if (GL) GL.shape(); }
+  // Small rings are drawn once for each size and used again: a ring is six strokes, and there can be many.
+  var RINGS = {};
+  function bands(x, r, back, front) {
+    x.lineCap = 'butt';
+    for (var n = 0; n < 3; n++) {
+      var q = n === 1 ? 1.86 : n ? 2.2 : 1.55; x.globalAlpha = n === 1 ? 0.6 : n ? 0.4 : 0.85; x.strokeStyle = n === 1 ? '#fff0b8' : '#ff9ecb'; x.lineWidth = Math.max(0.7, r * (n === 1 ? 0.3 : n ? 0.16 : 0.2));
+      if (back) { x.beginPath(); x.ellipse(0, 0, r * q, r * q * 0.3, 0, Math.PI, 6.2832); x.stroke(); } if (front) { x.beginPath(); x.ellipse(0, 0, r * q, r * q * 0.3, 0, 0, Math.PI); x.stroke(); }
+    }
   }
   function ring(x, y, r, tilt, front) {
-    g.lineCap = 'butt';
-    [[1.55, 0.20, 0.85], [1.86, 0.30, 0.6], [2.2, 0.16, 0.4]].forEach(function (q) {
-      g.globalAlpha = q[2]; g.strokeStyle = q[0] === 1.86 ? '#fff0b8' : '#ff9ecb'; g.lineWidth = Math.max(0.7, r * q[1]);
-      g.beginPath(); g.ellipse(x, y, r * q[0], r * q[0] * 0.3, tilt, front ? 0 : Math.PI, front ? Math.PI : 6.2832); g.stroke();
-    });
+    lay(x, y, Math.cos(tilt), Math.sin(tilt)); if (r > 14) { bands(g, r, !front, front); flatly(); return; }
+    var n = r < 5 ? Math.round(r * 4) : 20 + Math.round(Math.log(r / 5) * 20), key = n + '/' + dpr, p = RINGS[key];
+    if (!p) {
+      var r0 = n < 1 ? 0.25 : n < 20 ? n / 4 : 5 * Math.exp((n - 20) / 20), k = dpr * 2, w = Math.ceil((r0 * 2.3 + 1) * k), h = Math.ceil((r0 * 0.76 + 1) * k), c = canvas(1), q; c.width = w * 2; c.height = h * 2; q = c.getContext('2d'); q.setTransform(k, 0, 0, k, w, h); bands(q, r0, 1, 1); p = RINGS[key] = { c: c, w: w, h: h, k: k * r0 };
+    }
+    var s = r / p.k; g.globalAlpha = 1; g.drawImage(p.c, 0, front ? p.h : 0, p.w * 2, p.h, -p.w * s, front ? 0 : -p.h * s, p.w * 2 * s, p.h * s); flatly();
   }
-  var flare = null, lastBorn = -1e9;
+  function lay(x, y, c, s) { g.setTransform(dpr * c, dpr * s, -dpr * s, dpr * c, dpr * x, dpr * y); }       // the pen at x, y, turned
+  function flatly() { g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function shine(n, x, y, turn, c, al) { lay(x, y, Math.cos(turn), Math.sin(turn)); g.globalAlpha = al; g.drawImage(corona(n), -c, -c, c * 2, c * 2); }
+  function deeper(a, b) { return S[a.i * 3 + 2] - S[b.i * 3 + 2]; }
+  var flare = null, lastBorn = -1e9, FLARES = [[0.45, 9, '#ffb0dc'], [0.8, 20, '#8fd8ff'], [1.25, 12, '#ffe08a'], [1.6, 30, '#c9a0ff'], [1.9, 14, '#8fffe0']];
   function sky(now, u, lens) {
-    flare = null;
-    ORDER.sort(function (a, b) { return S[a.i * 3 + 2] - S[b.i * 3 + 2]; });
-    ORDER.forEach(function (b) {
-      var k = S[b.i * 3 + 2], x = S[b.i * 3], y = S[b.i * 3 + 1]; if (!k || k > 30) return;
-      var r = b.r * u * (k > 1 ? Math.pow(k, 0.8) : k), m = r * 5; if (x < -m || y < -m || x > W + m || y > H + m) return;
+    flare = null; trails(u, lens); abyss(); ORDER.sort(deeper);
+    for (var o = 0; o < ORDER.length; o++) {
+      var b = ORDER[o], k = S[b.i * 3 + 2], x = S[b.i * 3], y = S[b.i * 3 + 1]; if (!k || k > 30) continue;
+      var r = b.r * u * (k > 1 ? Math.pow(k, 0.8) : k) * (b.mag === undefined ? 1 : b.mag), m = r * 5; if (r < 0.2) continue; if (x < -m || y < -m || x > W + m || y > H + m) continue;
       var fade = lit && !lit[b.i] ? 1 - 0.4 * lens : 1;
       b.at = r;
       if (b.sun) {
-        var hot = 0; pulses.forEach(function (p) { if (p.i === b.i && now > p.t) hot = Math.max(hot, 1 - (now - p.t) / LIFE); });   // it flares when an agent opens it
+        for (var hot = 0, n = 0; n < pulses.length; n++) if (pulses[n].i === b.i && now > pulses[n].t) hot = Math.max(hot, 1 - (now - pulses[n].t) / LIFE);   // it flares when an agent opens it
         var c = r * (3.1 + 0.18 * Math.sin(now / 1700 + b.seed) + hot * 1.3);
         g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.8 * fade; g.drawImage(corona(0), x - c, y - c, c * 2, c * 2);
-        if (r > 5) for (m = 1; m < 3; m++) { g.save(); g.translate(x, y); g.rotate(now / (m === 1 ? 23000 : -31000) + b.seed); g.globalAlpha = 0.75 * fade; g.drawImage(corona(m), -c * 0.95, -c * 0.95, c * 1.9, c * 1.9); g.restore(); }
-        g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; if (b.ring) ring(x, y, r, b.tilt, 0);
+        if (b.giant) { shine(1, x, y, now / 41000, c * 1.42, 0.62 * fade); shine(2, x, y, now / 41000 - now / 52000, c * 1.22, 0.5 * fade); }
+        if (r > 5) { shine(1, x, y, now / 23000 + b.seed, c * 0.95, 0.75 * fade); shine(2, x, y, now / -31000 + b.seed, c * 0.95, 0.75 * fade); }
+        flatly(); g.globalCompositeOperation = 'source-over'; if (b.ring) ring(x, y, r, b.tilt, 0);
         g.globalAlpha = 1; g.drawImage(sun(), x - r, y - r, r * 2, r * 2); if (r > 9 && (!flare || r > flare.r) && x > 0 && x < W && y > 0 && y < H) flare = { x: x, y: y, r: r };
       } else {
         g.globalCompositeOperation = 'source-over'; if (b.ring) ring(x, y, r, b.tilt, 0);
-        var z = r * 112 / 88, a = b.lit === undefined ? 0 : Math.atan2(S[b.lit * 3 + 1] - y, S[b.lit * 3] - x);
-        g.save(); g.translate(x, y); g.rotate(a); g.globalAlpha = 0.55 + 0.45 * fade; g.drawImage(b.pic, -z, -z, z * 2, z * 2); g.restore();
-        if (b.moon && r > 4) {
+        var z = r * 112 / 88, dx = b.lit === undefined ? 1 : S[b.lit * 3] - x, dy = b.lit === undefined ? 0 : S[b.lit * 3 + 1] - y, l = Math.sqrt(dx * dx + dy * dy); if (!l) { dx = l = 1; dy = 0; }       // its bright side faces its sun
+        if (b.long) { flatly(); g.translate(x, y); g.rotate(b.pull); g.scale(b.long, 1 / Math.sqrt(b.long)); g.rotate(Math.atan2(dy, dx) - b.pull); } else lay(x, y, dx / l, dy / l);
+        g.globalAlpha = 0.55 + 0.45 * fade; g.drawImage(b.pic, -z, -z, z * 2, z * 2); flatly();
+        if (b.moon && r > 4 && !b.gulp) {
           var mt = now / (2600 + b.h * 12) + b.h, mx = x + Math.cos(mt) * r * 1.75, my = y + Math.sin(mt) * r * 0.55, mr = r * 0.24, back = Math.sin(mt) < 0;
           if (!back || Math.abs(mx - x) > r * 0.9) { g.globalAlpha = 1; g.fillStyle = '#1b1145'; g.beginPath(); g.arc(mx, my, mr * 1.3, 0, 6.2832); g.fill(); g.fillStyle = b.h & 1 ? '#ffe9b8' : '#cfe0ff'; g.beginPath(); g.arc(mx, my, mr, 0, 6.2832); g.fill(); }
         }
       }
       if (b.ring) ring(x, y, r, b.tilt, 1);
-    });
+    }
     g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1;
-    if (flare) [[0.45, 9, '#ffb0dc'], [0.8, 20, '#8fd8ff'], [1.25, 12, '#ffe08a'], [1.6, 30, '#c9a0ff'], [1.9, 14, '#8fffe0']].forEach(function (q) {
-      var x = flare.x + (W / 2 - flare.x) * q[0], y = flare.y + (H / 2 - flare.y) * q[0], far = Math.min(1, (Math.abs(flare.x - W / 2) + Math.abs(flare.y - H / 2)) / 90), n;
-      g.globalAlpha = 0.17 * far; g.fillStyle = q[2]; g.beginPath(); for (n = 0; n < 6; n++) g.lineTo(x + Math.cos(n * 1.0472 + 0.3) * q[1] * u, y + Math.sin(n * 1.0472 + 0.3) * q[1] * u); g.fill();
-    });
+    if (flare) for (o = 0; o < 5; o++) {
+      var q = FLARES[o], fx = flare.x + (W / 2 - flare.x) * q[0], fy = flare.y + (H / 2 - flare.y) * q[0], far = Math.min(1, (Math.abs(flare.x - W / 2) + Math.abs(flare.y - H / 2)) / 90);
+      g.globalAlpha = 0.17 * far; g.fillStyle = q[2]; g.beginPath(); for (n = 0; n < 6; n++) g.lineTo(fx + Math.cos(n * 1.0472 + 0.3) * q[1] * u, fy + Math.sin(n * 1.0472 + 0.3) * q[1] * u); g.fill();
+    }
     g.globalAlpha = 1;
   }
   // speed lines while the camera dashes to a note, twinkling stars, and a shooting star now and then
@@ -909,16 +1264,22 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
     if (!d || !d.p || d.v === ver) return;
     try {
       var p = new Int16Array(bytes(d.p).buffer), l = new Uint16Array(bytes(d.l).buffer), i;
-      N = d.n; K = d.h ? bytes(d.h) : null; G = bytes(d.g); L = l; P = new Float32Array(N * 3); D = new Uint16Array(N); S = new Float32Array(N * 3);
+      N = d.n; K = d.h ? bytes(d.h) : null; G = bytes(d.g); L = l; var oldQ = Q, oldHome = HOME, oldKeys = KEYS, oldNew = NEW, was = {}, to = function (n) { var j = was[oldKeys[n]]; return j === undefined ? -1 : j; }; P = new Float32Array(N * 3); D = new Uint16Array(N); S = new Float32Array(N * 3);
       var cx = 0, cy = 0, cz = 0, r = [];
       for (i = 0; i < N; i++) { cx += p[i * 3]; cy += p[i * 3 + 1]; cz += p[i * 3 + 2]; }
       cx /= N || 1; cy /= N || 1; cz /= N || 1;
       for (i = 0; i < N; i++) { var a = P[i * 3] = p[i * 3] - cx, b = P[i * 3 + 1] = p[i * 3 + 1] - cy, c = P[i * 3 + 2] = p[i * 3 + 2] - cz; r.push(Math.sqrt(a * a + b * b + c * c)); }
+      KEYS = []; for (i = 0; i < N; i++) { KEYS.push(p[i * 3] + ',' + p[i * 3 + 1] + ',' + p[i * 3 + 2]); was[KEYS[i]] = i; }     // the same note after a change: it sits in the same place
       r.sort(function (a, b) { return a - b; }); R = r[Math.floor(N * 0.97)] || 1;   // a few far notes do not shrink the rest
       for (i = 0; i < l.length; i++) D[l[i]]++;
       if (ver) { pulses = []; lastOf = {}; }
       visits = []; been = []; goal = -1; mode = ''; lit = LIT = null; stop = null;
-      fit(); NEW = {}; ver = d.v; fresh(); msg.style.display = 'none';
+      fit(); Q = new Float32Array(P); HOME = {}; BACK = {}; NEW = {};
+      if (ver && ORBITS && oldQ) oldKeys.forEach(function (_, n) {      // planets stay on their paths when a note is added
+        var j = to(n); if (j < 0) return; if (oldNew[n]) NEW[j] = 1; if (!oldHome[n]) return;
+        Q[j * 3] = oldQ[n * 3]; Q[j * 3 + 1] = oldQ[n * 3 + 1]; Q[j * 3 + 2] = oldQ[n * 3 + 2]; HOME[j] = oldHome[n]; if (HOME[j].q !== undefined) HOME[j].q = to(HOME[j].q);
+      });
+      if (hole) spare(); ver = d.v; fresh(); msg.style.display = 'none';
     } catch (e) { msg.textContent = 'The graph could not be read'; }
   }
   // the other ends of a note's links
@@ -932,7 +1293,7 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
   function prepare() {
     var by = {}, i, c, n = 0; SIZE = new Float32Array(N); PLAIN = new Uint16Array(N); SPR = [];
     for (i = 0; i < N; i++) { SIZE[i] = 3.4 + Math.min(Math.sqrt(D[i]), 9) * 1.5; if (BODY && BODY[i]) continue; c = G[i] % PAL.length; (by[c] = by[c] || []).push(i); }
-    for (c in by) { SPR.push({ pic: twinkle(PAL[c]), from: n, to: n + by[c].length }); PLAIN.set(by[c], n); n += by[c].length; }
+    for (c in by) { SPR.push({ pic: twinkle(PAL[c]), c: +c, from: n, to: n + by[c].length }); PLAIN.set(by[c], n); n += by[c].length; }
   }
   function fresh() { if (tour && tour.v === ver) (tour.n || []).forEach(function (i) { NEW[i] = 1; }); bodies(); }
   function onPulse(d) {
@@ -970,29 +1331,34 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
   function draw(now) {
     raf = 0;
     var gapT = now - lastT, dt = Math.min(gapT, 100), t0 = performance.now(); lastT = now;
-    if (now - touched > 2500) yaw += dt * (0.00006 + 0.00007 * cam[5]);
+    if (now - touched > 2500) yaw += dt * (0.00006 + 0.00007 * cam[5]) * (slowly += ((hole ? 0.22 : 1) - slowly) * Math.min(1, dt / 700));
     if (now - touched > 30000) { zoom += (1 - zoom) * dt * 0.0015; pitch += (TILT - pitch) * dt * 0.0015; }
     var sy = Math.sin(yaw), cyw = Math.cos(yaw), sp = Math.sin(pitch - cam[6]), cp = Math.cos(pitch - cam[6]);
+    var from = target(); travel(dt); var to0 = target(); if (from) { cam[0] += to0[0] - from[0]; cam[1] += to0[1] - from[1]; cam[2] += to0[2] - from[2]; }     // the camera flies along with what it looks at
     camera(now, dt);
+    view = { sy: sy, cy: cyw, sp: sp, cp: cp, eye: cam[3], unit: FIT * zoom, my: H / 2 - MID * zoom * cam[4] };
     var eye = cam[3], unit = FIT * zoom, my0 = H / 2 - MID * zoom * cam[4], lens = Math.max(0, Math.min(1, cam[5])), i, j;
-    for (i = 0; i < N; i++) {
-      var x = P[i * 3] - cam[0], y = P[i * 3 + 1] - cam[1], z = P[i * 3 + 2] - cam[2], x1 = x * cyw + z * sy, z1 = z * cyw - x * sy, y1 = y * cp - z1 * sp, z2 = z1 * cp + y * sp;
+    // where everything is on the screen. The graphics chip places the stars itself: without lit links or an agent only suns and planets matter here
+    var few = GL && BODY && lens < 0.01 && !pulses.length, many = few ? ORDER.length : N;
+    for (var o = 0; o < many; o++) {
+      i = few ? ORDER[o].i : o; var x = Q[i * 3] - cam[0], y = Q[i * 3 + 1] - cam[1], z = Q[i * 3 + 2] - cam[2], x1 = x * cyw + z * sy, z1 = z * cyw - x * sy, y1 = y * cp - z1 * sp, z2 = z1 * cp + y * sp;
       var deep = eye - z2 / R, k = 3.1 / Math.max(deep, 0.05);
       S[i * 3] = W / 2 + x1 * unit * k; S[i * 3 + 1] = my0 - y1 * unit * k; S[i * 3 + 2] = deep < 0.08 ? 0 : k;   // 0: behind the camera
     }
+    var u = Math.max(0.75, Math.min(W, H) / 420) * Math.sqrt(zoom); swallow(dt, u, lens);
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    if (L && quality < 3 && ver) {   // the links: each drawn solid by itself (one shape made of thousands is very slow to paint), then all faded together
+    if (!GL && L && quality < 3 && ver) {   // the links: each drawn solid by itself (one shape made of thousands is very slow to paint), then all faded together
       g.strokeStyle = 'rgb(196,176,255)'; g.lineWidth = 0.7;
       for (i = 0; i < L.length; i += 2 * quality) {
         j = L[i] * 3; var q = L[i + 1] * 3; if (!S[j + 2] || !S[q + 2]) continue;
         var ax = S[j], ay = S[j + 1], ex = S[q], ey = S[q + 1]; if ((ax < -2 && ex < -2) || (ay < -2 && ey < -2) || (ax > W + 2 && ex > W + 2) || (ay > H + 2 && ey > H + 2)) continue;
+        if (HOME[L[i]] || HOME[L[i + 1]]) continue;       // suns and planets move: their links show when you or an agent look at them
         g.beginPath(); g.moveTo(ax, ay); g.lineTo(ex, ey); g.stroke();
       }
       g.globalCompositeOperation = 'destination-in'; g.fillStyle = 'rgba(0,0,0,' + (0.12 * (1 - 0.25 * lens)).toFixed(3) + ')'; g.fillRect(0, 0, W, H);
     }
     g.globalCompositeOperation = 'lighter';
-    var u = Math.max(0.75, Math.min(W, H) / 420) * Math.sqrt(zoom);
-    for (var f = 0; f < SPR.length; f++) for (var pic = SPR[f].pic, n = SPR[f].from, end = SPR[f].to; n < end; n++) {
+    if (GL) GL.draw(u, lens); else for (var f = 0; f < SPR.length; f++) for (var pic = SPR[f].pic, n = SPR[f].from, end = SPR[f].to; n < end; n++) {
       i = PLAIN[n]; j = i * 3; var kk = S[j + 2]; if (!kk) continue;
       var s = SIZE[i] * (kk > 1 ? Math.sqrt(kk) : kk) * u, px = S[j], py = S[j + 1];
       if (px < -s || py < -s || px > W + s || py > H + s) continue;
@@ -1001,10 +1367,11 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
     }
     g.globalAlpha = 1;
     if (BODY) sky(now, u, lens);
+    holes(u);
     if (lens > 0.02 && lit) spot(lens, u);
     var show = lit && stop && stop.i === goal && way0(now) ? lens : 0; if (Math.abs(show - shownCard) > 0.02 || (!show && shownCard)) { shownCard = show; cardEl.style.opacity = show.toFixed(2); }
     mood(now, u);
-    pulses = pulses.filter(function (p) { return now - p.t < LIFE; });
+    if (pulses.length) pulses = pulses.filter(function (p) { return now - p.t < LIFE; });
     for (i = 0; i < pulses.length; i++) pulse(pulses[i], now, u);
     // fade out at the edges instead of a hard cut
     g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out';
@@ -1045,28 +1412,31 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
     }
     var q = anyNote(); stop = { i: q, name: '', names: [], text: '' }; return q;
   }
+  var LEGS = ['note', 'hole', 'note', 'fly', 'whole'], STAY = { whole: 10000, hole: 9500, fly: 2300, note: 8500 };
+  function leg() { return mode === 'wander' ? LEGS[Math.max(0, beat) % 5] : ''; }
+  function target() { return leg() === 'hole' && DARK ? [DARK.x, DARK.y, DARK.z] : goal >= 0 && goal < N ? [Q[goal * 3], Q[goal * 3 + 1], Q[goal * 3 + 2]] : null; }
   function way0(now) { return mode === 'wander' && now - since > 700; }
-  function light(i) { lit = {}; LIT = new Uint8Array(N); lit[i] = LIT[i] = 1; near(i).forEach(function (j) { lit[j] = LIT[j] = 1; }); }
+  function light(i) { lit = {}; LIT = new Uint8Array(N); lit[i] = LIT[i] = 1; near(i).forEach(function (j) { lit[j] = LIT[j] = 1; }); if (GL) GL.marks(); }
   function idle(now) { mode = ''; goal = -1; since = now; active = now; }
   function camera(now, dt) {
     if (now - touched < 8000) { visits = []; if (mode === 'wander') idle(now); }
     while (visits.length > 5) visits.shift();          // a burst: skip ahead, do not lag behind
     if (visits.length && now >= visits[0].t && (mode !== 'agent' || now - since > 1100)) { goal = visits.shift().i; mode = 'agent'; since = now; }
     else if (mode === 'agent' && !visits.length && now - since > 6000) idle(now);
-    else if (WANDER && N && mode !== 'agent' && (mode === 'wander' || asked || (now - active > 10000 && now - touched > 30000))) {
+    else if (WANDER && N && (mode === 'wander' || !hole) && mode !== 'agent' && (mode === 'wander' || asked || (now - active > 10000 && now - touched > 30000))) {
       var first = mode !== 'wander';
       if (first) { mode = 'wander'; beat = -1; asked = false; }
-      if (first || now - since > (beat % 7 === 6 ? 7000 : beat % 7 > 3 ? 2300 : 8500)) {
-        beat++; since = now;                           // four notes, a flight past three more, then the whole galaxy
-        if (beat % 7 === 6) goal = -1; else if (beat % 7 > 3) goal = anyNote(); else { goal = nextStop(); light(goal); card(); }
+      if (first || now - since > (hole ? 16000 : STAY[leg()])) {
+        do beat++; while (leg() === 'hole' && !(DARK && HOLE)); since = now;       // a note, the black hole, another note, a flight past a third, the whole galaxy
+        if (leg() === 'whole' || leg() === 'hole') goal = -1; else if (leg() === 'fly') goal = anyNote(); else { goal = nextStop(); light(goal); card(); }
       }
     }
-    var on = goal >= 0 && goal < N, fly = mode === 'wander' && beat % 7 > 3, x = on ? P[goal * 3] : 0, y = on ? P[goal * 3 + 1] : 0, z = on ? P[goal * 3 + 2] : 0;
+    var dark = leg() === 'hole' && DARK, on = !!dark || (goal >= 0 && goal < N), fly = leg() === 'fly', x = dark ? dark.x : on ? Q[goal * 3] : 0, y = dark ? dark.y : on ? Q[goal * 3 + 1] : 0, z = dark ? dark.z : on ? Q[goal * 3 + 2] : 0;
     var way = Math.sqrt((x - cam[0]) * (x - cam[0]) + (y - cam[1]) * (y - cam[1]) + (z - cam[2]) * (z - cam[2])) / R, time = mode === 'agent' ? 0.55 : fly ? 1.3 : 1.05, s = dt / 1000;
     glide(0, x, time, s); glide(1, y, time, s); glide(2, z, time, s);
     // up close at the note; a little further out while it is still far, so the way there can be seen
-    glide(3, !on ? 3.1 : mode === 'agent' ? 0.8 + Math.min(way * 0.6, 0.7) : fly ? 0.75 : 0.55 + Math.min(way * 0.8, 1), time * 0.8, s);
-    glide(4, on ? 0 : 1, time, s); glide(5, mode === 'wander' && on && !fly ? 1 : 0, 0.7, s); glide(6, fly ? 0.38 : 0, 1.4, s);
+    glide(3, !on ? 3.1 : dark ? 0.76 + Math.min(way * 0.6, 1) : mode === 'agent' ? 0.8 + Math.min(way * 0.6, 0.7) : fly ? 0.75 : 0.55 + Math.min(way * 0.8, 1), time * 0.8, s);
+    glide(4, on ? 0 : 1, time, s); glide(5, mode === 'wander' && on && !fly && !dark ? 1 : 0, 0.7, s); glide(6, fly ? 0.38 : 0, 1.4, s);
     moving = Math.abs(vel[0]) + Math.abs(vel[1]) + Math.abs(vel[2]) > R * 0.01 || Math.abs(vel[3]) > 0.01 || cam[5] > 0.05;
     var el = btnEl; if (el.on !== WANDER) { el.on = WANDER; el.className = WANDER ? 'on' : ''; el.textContent = WANDER ? '❚❚ Wander' : '▶ Wander'; }
   }
@@ -1084,7 +1454,7 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
       var s = 34 * u, bd = BODY && BODY[i]; if (!bd) { g.globalAlpha = 0.85 * lens; g.drawImage(sprite(c, 1), x - s, y - s, s * 2, s * 2); }
       else if (!bd.sun) { g.globalAlpha = 0.8 * lens; g.strokeStyle = '#dfe8ff'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, bd.at * (bd.ring ? 2.6 : 1.7), 0, 6.2832); g.stroke(); }
       g.globalCompositeOperation = 'source-over'; g.font = '12px Roboto, system-ui, sans-serif'; g.fillStyle = '#c3cee2'; g.globalAlpha = 0.75 * lens;
-      stop.names.forEach(function (n) { var a = n[0] * 3; if (S[a + 2] && (Math.abs(S[a] - x) > 40 || Math.abs(S[a + 1] - y) > 34)) g.fillText(n[1], S[a] + 9, S[a + 1] + 4); });
+      stop.names.forEach(function (n) { var a = n[0] * 3; if (S[a + 2] && (Math.abs(S[a] - x) > 40 || Math.abs(S[a + 1] - y) > 34)) g.fillText(n[1], S[a] + 9 + (BODY && BODY[n[0]] ? (BODY[n[0]].at || 0) * (BODY[n[0]].ring ? 2.5 : 1.1) : 0), S[a + 1] + 4); });
       g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1;
     }
     var left = x > W * 0.62, off = Math.max(26, BODY && BODY[i] ? BODY[i].at * (BODY[i].sun ? 1.5 : BODY[i].ring ? 2.6 : 1.7) + 10 : 0);
@@ -1129,13 +1499,17 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
     var rings = p.op === 'r' ? 1 : 3;                  // one ring for a read, three for an edit
     for (m = 0; m < rings; m++) { var r = (a - m * 260) / 1300; if (r > 0 && r < 1) { g.globalAlpha = 1 - r; g.lineWidth = 2.2 * u; g.beginPath(); g.arc(x, y, (8 + r * 62) * u, 0, 6.2832); g.stroke(); } }
   }
+  function tempo() { return 1; }
+  var beatAt = 0, step = 9, late = 0, again = 0, rest = 60000;
+  function tick(stamp) {              // 60 frames a second. Where a screen or a phone cannot keep that up, an even 30, which looks better than an uneven 45
+    raf = 0; var gap = stamp - beatAt; if (gap >= 0 && gap < step) { raf = requestAnimationFrame(tick); return; }
+    if (gap < 250) { if (step < 20) late += ((gap > 25 ? 1 : 0) - late) * 0.015; if (late > 0.45) { step = 29; late = 0; again = stamp + rest; rest = Math.min(rest * 2, 1800000); } }
+    if (step > 20 && stamp > again) step = 9;
+    beatAt = stamp; draw(stamp);
+  }
   function wake() {
     if (raf || document.hidden) return;
-    var busy = pulses.length || (moving && mode === 'agent') || performance.now() - touched < 2500;
-    busyRun = !!busy;
-    if (busy) { clearTimeout(timer); timer = 0; raf = requestAnimationFrame(draw); }
-    else if (moving) { clearTimeout(timer); timer = 0; raf = requestAnimationFrame(draw); }
-    else if (!timer) timer = setTimeout(function () { timer = 0; if (!raf) raf = requestAnimationFrame(draw); }, 26);   // calm: about 30 frames a second
+    busyRun = true; raf = requestAnimationFrame(tick);
   }
 
   var NEIGHBOURS = /*PAGES*/['', '']/*END*/, two = null;
@@ -1172,11 +1546,11 @@ cat > "$DIR/page.html" <<'MINDSCAPE_EOF'
   addEventListener('wheel', function (e) { zoom = Math.max(0.5, Math.min(6, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); touched = performance.now(); wake(); });
   addEventListener('resize', function () { size(); wake(); });
   document.addEventListener('visibilitychange', wake);
-  size(); wake();
+  size(); GL = layer(); wake();
   phonebox.on('push', function (all) {
     var a = all && all['mindscape-graph'], b = all && all['mindscape-pulse'], c = all && all['mindscape-tour'];
     if (a) graph(a.data);
-    if (c && c.data && c.data.s && (!tour || c.at !== tourAt)) { tour = c.data; tourAt = c.at; NEW = {}; fresh(); }
+    if (c && c.data && c.data.s && (!tour || c.at !== tourAt)) { var had = tour && tour.v === c.data.v && Object.keys(NEW).join(); tour = c.data; tourAt = c.at; if (had !== (tour.n || []).slice().sort(function (p, q) { return p - q; }).join()) { NEW = {}; fresh(); } }
     if (b) onPulse(b.data);
   });
 })();

@@ -4,6 +4,8 @@
 #   bash phonebox-mindscape.sh --folders-only  captions show the folder, never the note's name
 #   bash phonebox-mindscape.sh --no-jump       the phone does not switch to the page by itself
 #   bash phonebox-mindscape.sh --no-wander     the camera rests on the whole galaxy when nothing happens
+#   bash phonebox-mindscape.sh --no-orbits     suns and planets stay where their notes are
+#   bash phonebox-mindscape.sh --no-black-holes  no black hole
 #   bash phonebox-mindscape.sh --test          30 seconds of demo pulses
 #   bash phonebox-mindscape.sh --undo          remove everything this script added
 # The vault is only read. Data goes only to PhoneBox on this Mac and from there to your phone.
@@ -28,6 +30,8 @@ while [ $# -gt 0 ]; do
     --folders-only) LABELS=folder ;;
     --no-jump) JUMP=install-no-jump ;;
     --no-wander) export MINDSCAPE_WANDER=0 ;;
+    --no-orbits) export MINDSCAPE_ORBITS=0 ;;
+    --no-black-holes) export MINDSCAPE_HOLES=0 ;;
     --vault) shift; VAULT="${1:-}" ;;
     *) die "unknown option $1" ;;
   esac

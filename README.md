@@ -8,18 +8,20 @@
 
 ## Anime galaxy page
 
-**Your Obsidian vault as an anime-style galaxy on an old phone.** Each note is a sun, a planet or a star, and a note lights up when
-an AI agent reads or changes it.
+**Your Obsidian vault as a living anime-style galaxy on an old phone.** Your best-linked notes are suns with planets circling them,
+and the rest are stars. A note lights up when an AI agent reads or changes it.
 
-<p align="center"><img src="extras/mindscape/images/galaxy.jpg" width="900" alt="A whole vault as a galaxy on the phone"></p>
+<p align="center"><img src="extras/mindscape/images/galaxy.webp" width="900" alt="The whole vault as a moving galaxy, then a visit to the black hole"></p>
 
 | An agent goes from note to note | Left alone, it tours your notes |
 |---|---|
 | <img src="extras/mindscape/images/agent-activity.jpg" alt="Claude reads two notes, with a comet between them"> | <img src="extras/mindscape/images/wander.jpg" alt="The tour stops at a well-linked note"> |
 
-<p align="center"><sub>Screenshots from an invented vault.</sub></p>
+<p align="center"><sub>Pictures from an invented vault.</sub></p>
 
 - **Live:** the camera flies to each note an agent opens, and a new note arrives with a starburst.
+- **It moves:** planets circle their suns, and the suns circle one great sun, your best-linked note.
+- **A black hole** travels among them. It swallows a few planets now and then, and a white hole throws them out again.
 - **Wander:** when nothing happens, it visits recent, most touched, best linked and forgotten notes.
 - **40 planets**, drawn by code. One finger turns the galaxy, two fingers zoom or change the page.
 - **Private:** your notes are only read, never changed, and nothing leaves your Mac and your phone.

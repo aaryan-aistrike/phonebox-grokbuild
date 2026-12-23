@@ -82,7 +82,7 @@ def install(jump):
         i = shown.index(PAGE) if PAGE in shown else 0
         near = [shown[i - 1], shown[(i + 1) % len(shown)]] if len(shown) > 1 else ["", ""]   # wraps round
         w = next(w for p in pages if p.get("id") == PAGE for w in p["widgets"] if w.get("id") == "mindscape-graph")
-        w["options"]["html"] = html.replace("/*WANDER*/true/*END*/", "false" if os.environ.get("MINDSCAPE_WANDER") == "0" else "true").replace("/*PAGES*/['', '']/*END*/", json.dumps(near))
+        w["options"]["html"] = html.replace("/*WANDER*/true/*END*/", "false" if os.environ.get("MINDSCAPE_WANDER") == "0" else "true").replace("/*ORBITS*/true/*END*/", "false" if os.environ.get("MINDSCAPE_ORBITS") == "0" else "true").replace("/*HOLES*/true/*END*/", "false" if os.environ.get("MINDSCAPE_HOLES") == "0" else "true").replace("/*PAGES*/['', '']/*END*/", json.dumps(near))
         rules = c.get("rules") or []
         old = next((r for r in rules if r.get("id") == RULE), None)
         rule = {"id": RULE, "name": "Mindscape", "enabled": True, "when": "push", "match": "mindscape-live",
