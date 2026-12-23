@@ -15,7 +15,7 @@ and the rest are stars. A note lights up when an AI agent reads or changes it.
 
 | An agent goes from note to note | Left alone, it tours your notes |
 |---|---|
-| <img src="extras/mindscape/images/agent-activity.jpg" alt="Claude reads two notes, with a comet between them"> | <img src="extras/mindscape/images/wander.jpg" alt="The tour stops at a well-linked note"> |
+| <img src="extras/mindscape/images/agent-activity.jpg" alt="Claude reads two notes, with a comet between them"> | <img src="extras/mindscape/images/wander.jpg" alt="The tour stops at a note that changed recently"> |
 
 <p align="center"><sub>Pictures from an invented vault.</sub></p>
 
